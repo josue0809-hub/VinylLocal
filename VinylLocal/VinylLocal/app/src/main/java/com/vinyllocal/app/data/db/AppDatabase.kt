@@ -30,6 +30,16 @@ abstract class SongDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insert(list: List<SongEntity>)
 
+    @Query("DELETE FROM songs WHERE id IN (:ids)")
+    abstract suspend fun deleteIds(ids: List<Long>)
+
+    /** Escritura incremental: solo inserta/actualiza lo nuevo y borra lo que ya no existe. */
+    @Transaction
+    open suspend fun applyDiff(upserts: List<SongEntity>, removed: List<Long>) {
+        removed.chunked(500).forEach { deleteIds(it) }
+        upserts.chunked(500).forEach { insert(it) }
+    }
+
     @Transaction
     open suspend fun replaceAll(list: List<SongEntity>) {
         clear()

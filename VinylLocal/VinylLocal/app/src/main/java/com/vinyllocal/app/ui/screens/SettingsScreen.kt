@@ -50,6 +50,19 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
 
+        Text("Orden de la colección", color = Color.White, fontSize = 16.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.sortMode == "artist") {
+                Button(onClick = { vm.setSort("artist") }, modifier = Modifier.weight(1f)) { Text("Por artista") }
+                OutlinedButton(onClick = { vm.setSort("album") }, modifier = Modifier.weight(1f)) { Text("Por álbum") }
+            } else {
+                OutlinedButton(onClick = { vm.setSort("artist") }, modifier = Modifier.weight(1f)) { Text("Por artista") }
+                Button(onClick = { vm.setSort("album") }, modifier = Modifier.weight(1f)) { Text("Por álbum") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
         Text("Carpetas adicionales", color = Color.White, fontSize = 16.sp)
         Text(
             "Tu música del teléfono y de la tarjeta SD se detecta sola. " +

@@ -90,18 +90,24 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DeckButton("⇄", ledOn = ps.shuffle, ledColor = LedGreen) {
+                        vm.player.toggleShuffle()
+                    }
                     DeckButton("❚❚", ledOn = !ps.isPlaying && ps.hasQueue, ledColor = LedRed) {
                         vm.player.pause()
                     }
                     DeckButton("▶", ledOn = ps.isPlaying, ledColor = LedGreen) {
                         vm.player.resume()
                     }
+                    DeckButton("⏭", ledOn = false, ledColor = LedGreen) {
+                        vm.player.next()
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 LcdDisplay(
                     text = "${index + 1}. ${song.title}",
-                    modifier = Modifier.width(210.dp),
+                    modifier = Modifier.width(248.dp),
                 )
             }
         }

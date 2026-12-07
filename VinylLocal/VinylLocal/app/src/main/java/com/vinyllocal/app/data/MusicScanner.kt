@@ -2,6 +2,7 @@ package com.vinyllocal.app.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,18 +14,20 @@ import kotlinx.coroutines.withContext
 object MusicScanner {
 
     private const val MIN_DURATION_MS = 30_000L // descarta tonos y notas de voz cortas
+    private const val ALBUM_ARTIST_COL = "album_artist" // MediaStore.Audio.Media.ALBUM_ARTIST (API 30)
 
     suspend fun scan(context: Context): List<Song> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.DURATION,
-        )
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+            add(MediaStore.Audio.Media.TRACK)
+            add(MediaStore.Audio.Media.DURATION)
+            if (Build.VERSION.SDK_INT >= 30) add(ALBUM_ARTIST_COL)
+        }.toTypedArray()
         val selection =
             "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
         val args = arrayOf(MIN_DURATION_MS.toString())
@@ -38,12 +41,16 @@ object MusicScanner {
             val iAlbumId = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val iDur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val iAlbumArtist = c.getColumnIndex(ALBUM_ARTIST_COL)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 songs += Song(
                     id = id,
                     title = c.getString(iTitle) ?: "Sin título",
-                    artist = c.getString(iArtist).cleanArtist(),
+                    artist = pickArtist(
+                        c.getString(iArtist),
+                        if (iAlbumArtist >= 0) c.getString(iAlbumArtist) else null,
+                    ),
                     album = c.getString(iAlbum) ?: "Álbum desconocido",
                     albumId = c.getLong(iAlbumId),
                     track = c.getInt(iTrack) % 1000, // 1002 = disco 1, pista 2
@@ -55,6 +62,12 @@ object MusicScanner {
         songs
     }
 
-    private fun String?.cleanArtist(): String =
-        if (this.isNullOrBlank() || this == "<unknown>") "Desconocido" else this
+    private fun String?.isReal() = !this.isNullOrBlank() && this != "<unknown>"
+
+    /** Artista de la pista; si falta, el artista del álbum; si no, "Desconocido". */
+    private fun pickArtist(artist: String?, albumArtist: String?): String = when {
+        artist.isReal() -> artist!!
+        albumArtist.isReal() -> albumArtist!!
+        else -> "Desconocido"
+    }
 }

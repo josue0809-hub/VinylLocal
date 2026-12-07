@@ -14,14 +14,18 @@ import kotlin.math.abs
  */
 object SafScanner {
 
-    suspend fun scan(context: Context, trees: Set<String>): List<Song> =
+    suspend fun scan(
+        context: Context,
+        trees: Set<String>,
+        known: Map<String, Song> = emptyMap(),
+    ): List<Song> =
         withContext(Dispatchers.IO) {
             val out = mutableListOf<Song>()
             val retriever = MediaMetadataRetriever()
             try {
                 trees.forEach { t ->
                     DocumentFile.fromTreeUri(context, Uri.parse(t))?.let {
-                        walk(context, it, retriever, out)
+                        walk(context, it, retriever, out, known)
                     }
                 }
             } finally {
@@ -30,10 +34,18 @@ object SafScanner {
             out
         }
 
-    private fun walk(ctx: Context, dir: DocumentFile, r: MediaMetadataRetriever, out: MutableList<Song>) {
+    private fun walk(
+        ctx: Context, dir: DocumentFile, r: MediaMetadataRetriever,
+        out: MutableList<Song>, known: Map<String, Song>,
+    ) {
         for (f in dir.listFiles()) {
-            if (f.isDirectory) walk(ctx, f, r, out)
-            else if (f.type?.startsWith("audio/") == true) readSong(ctx, f, r, dir.name)?.let { out += it }
+            if (f.isDirectory) {
+                walk(ctx, f, r, out, known)
+            } else if (f.type?.startsWith("audio/") == true) {
+                val cached = known[f.uri.toString()]
+                if (cached != null) out += cached          // ya leído antes: no se relee
+                else readSong(ctx, f, r, dir.name)?.let { out += it }
+            }
         }
     }
 

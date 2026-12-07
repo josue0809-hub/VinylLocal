@@ -21,6 +21,7 @@ data class PlayerState(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val hasQueue: Boolean = false,
+    val shuffle: Boolean = false,
 ) {
     val progress: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -71,6 +72,7 @@ class PlayerController(private val context: Context) {
             positionMs = p.currentPosition,
             durationMs = p.duration.coerceAtLeast(0L),
             hasQueue = p.mediaItemCount > 0,
+            shuffle = p.shuffleModeEnabled,
         )
     }
 
@@ -102,6 +104,13 @@ class PlayerController(private val context: Context) {
     fun toggle() {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
+
+    fun toggleShuffle() {
+        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
+    fun next() { controller?.seekToNextMediaItem() }
+    fun previous() { controller?.seekToPreviousMediaItem() }
 
     fun pause() { controller?.pause() }
     fun resume() { controller?.play() }

@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -112,14 +113,19 @@ fun Vinyl(
                 )
                 rad += r * 0.035f
             }
-            // brillo
-            drawArc(
-                Color.White.copy(alpha = 0.10f), -30f, 40f, useCenter = true,
-                topLeft = Offset(0f, 0f), size = this.size
-            )
-            drawArc(
-                Color.White.copy(alpha = 0.10f), 150f, 40f, useCenter = true,
-                topLeft = Offset(0f, 0f), size = this.size
+            // brillo (reflejos de luz en el vinilo)
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.13f),
+                        Color.Transparent,
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.13f),
+                        Color.Transparent,
+                        Color.Transparent,
+                    )
+                )
             )
         }
         Box(

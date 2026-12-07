@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.vinyllocal.app.data.Album
 import com.vinyllocal.app.data.MusicRepository
 import com.vinyllocal.app.data.SettingsStore
+import com.vinyllocal.app.data.Song
 import com.vinyllocal.app.data.db.AppDatabase
 import com.vinyllocal.app.data.db.toEntity
 import com.vinyllocal.app.data.db.toSong
@@ -39,9 +40,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var folders by mutableStateOf(settings.folders().toList())
         private set
+    var sortMode by mutableStateOf(settings.sort())
+        private set
 
-    val songCount: Int get() = albums.sumOf { it.songs.size }
+    val songCount: Int get() = allSongs.size
 
+    private var allSongs: List<Song> = emptyList()
     private var started = false
     private var scanJob: Job? = null
     private var observerJob: Job? = null
@@ -65,6 +69,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private fun regroup() {
+        albums = MusicRepository.group(allSongs, sortMode)
+    }
+
     /** Muestra primero la caché (instantáneo) y luego reescanea en segundo plano. */
     fun load() {
         if (started) return
@@ -73,23 +81,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loading = true
             val cached = dao.all()
             if (cached.isNotEmpty()) {
-                albums = MusicRepository.group(cached.map { it.toSong() })
+                allSongs = cached.map { it.toSong() }
+                regroup()
                 loading = false
             }
             rescan()
         }
     }
 
+    /** Reescaneo incremental: solo se escriben en la base las diferencias. */
     fun rescan() {
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             scanning = true
-            val songs = MusicRepository.scanAll(getApplication(), settings.folders())
-            dao.replaceAll(songs.map { it.toEntity() })
-            albums = MusicRepository.group(songs)
+            val old = dao.all()
+            val known = old.filter { it.id < 0 }.associate { it.uri to it.toSong() }
+            val songs = MusicRepository.scanAll(getApplication(), settings.folders(), known)
+
+            val oldById = old.associateBy { it.id }
+            val entities = songs.map { it.toEntity() }
+            val upserts = entities.filter { oldById[it.id] != it }
+            val removed = oldById.keys - entities.map { it.id }.toSet()
+            if (upserts.isNotEmpty() || removed.isNotEmpty()) {
+                dao.applyDiff(upserts, removed.toList())
+            }
+
+            allSongs = songs
+            regroup()
             loading = false
             scanning = false
         }
+    }
+
+    fun setSort(mode: String) {
+        settings.setSort(mode)
+        sortMode = mode
+        regroup()
     }
 
     fun addFolder(uri: Uri) {
@@ -117,11 +144,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.play(album.songs, index)
     }
 
+    /** Toda la colección en orden aleatorio, como un "álbum" virtual. */
+    fun playAllShuffled() {
+        val all = allSongs.shuffled()
+        if (all.isEmpty()) return
+        val mix = Album(ALL_MIX_ID, "Toda mi música", "Mezcla aleatoria", all)
+        selectedAlbum = mix
+        player.play(all, 0)
+    }
+
     /** Cambia de pista dentro del álbum actual (al deslizar discos en el tocadiscos). */
     fun selectTrack(index: Int) = player.seekToIndex(index)
 
     override fun onCleared() {
         getApplication<Application>().contentResolver.unregisterContentObserver(observer)
         player.release()
+    }
+
+    private companion object {
+        const val ALL_MIX_ID = Long.MIN_VALUE + 1
     }
 }
