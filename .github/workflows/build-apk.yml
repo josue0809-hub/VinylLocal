@@ -3,7 +3,6 @@ name: Build APK
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -25,16 +24,8 @@ jobs:
           gradle-version: 8.9
 
       - name: Compilar APK
+        working-directory: VinylLocal/VinylLocal
         run: |
-          F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
-          if [ -z "$F" ]; then
-            echo "No se encontró settings.gradle.kts. Archivos del repositorio:"
-            ls -R | head -50
-            exit 1
-          fi
-          DIR=$(dirname "$F")
-          echo "Proyecto encontrado en: $DIR"
-          cd "$DIR"
           gradle :app:assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/VinylLocal.apk"
 
