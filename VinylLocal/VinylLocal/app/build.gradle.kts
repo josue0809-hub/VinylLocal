@@ -13,8 +13,8 @@ android {
         applicationId = "com.vinyllocal.app"
         minSdk = 29          // loadThumbnail() para portadas requiere API 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
 
     buildTypes {

@@ -10,166 +10,177 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate as rotateScope
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vinyllocal.app.ui.theme.*
+import com.vinyllocal.app.ui.theme.LcdGreen
 
-/** Pantallita LCD verde (título de la canción). */
+/** Pantallita LCD con texto verde brillante (resplandor). */
 @Composable
 fun LcdDisplay(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(LcdBg)
-            .border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(6.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF040704), Color(0xFF0E150E))))
+            .border(2.dp, Color(0xFF2B2B2B), RoundedCornerShape(8.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(
             text,
             color = LcdGreen,
             fontFamily = FontFamily.Monospace,
-            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                shadow = Shadow(
+                    color = LcdGreen.copy(alpha = 0.85f),
+                    offset = Offset.Zero,
+                    blurRadius = 14f,
+                )
+            ),
         )
     }
 }
 
-/** Botón redondo translúcido. */
+/** Botón redondo oscuro (estilo de la app original). */
 @Composable
 fun RoundButton(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    active: Boolean = false,
+    tint: Color = Color.White,
+    size: Dp = 46.dp,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.45f))
+            .size(size)
             .alpha(if (enabled) 1f else 0.4f)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF141414))))
+            .border(
+                if (active) 2.dp else 1.dp,
+                if (active) LcdGreen else Color(0x33FFFFFF),
+                CircleShape,
+            )
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 18.sp)
+        Text(label, color = tint, fontSize = (size.value * 0.4f).sp)
     }
 }
 
-/** Botón de panel metálico con LED (como pausa/play del video). */
+/** Botón redondo del panel del tocadiscos, con su LED encima. */
 @Composable
-fun DeckButton(label: String, ledOn: Boolean, ledColor: Color, onClick: () -> Unit) {
+fun PanelButton(label: String, ledOn: Boolean, ledColor: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
-                .size(8.dp)
+                .size(7.dp)
                 .clip(CircleShape)
-                .background(if (ledOn) ledColor else Color(0xFF333333))
+                .background(if (ledOn) ledColor else Color(0xFF2E2E2E))
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
         Box(
             Modifier
-                .size(width = 56.dp, height = 44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MetalBrush)
-                .border(1.dp, Color(0xFF555555), RoundedCornerShape(12.dp))
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF454545), Color(0xFF121212))))
+                .border(2.dp, Color(0xFF0A0A0A), CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = Color(0xFF222222), fontSize = 16.sp)
+            Text(label, color = Color(0xFF9A9A9A), fontSize = 18.sp)
         }
     }
 }
 
-/** Disco de vinilo: surcos, etiqueta central con la portada y agujero. */
+/** Color del vinilo, estable por álbum (tonos profundos y translúcidos). */
+fun vinylTint(albumId: Long): Color =
+    Color.hsv((((albumId % 360) + 360) % 360).toFloat(), 0.55f, 0.32f)
+
+/**
+ * Disco de vinilo: cuerpo con degradado, surcos, separadores de pista,
+ * reflejos de luz y etiqueta crema con aro marrón.
+ */
 @Composable
 fun Vinyl(
     size: Dp,
     color: Color,
-    art: ImageBitmap?,
     rotation: Float = 0f,
+    separators: List<Float> = listOf(0.58f, 0.74f, 0.88f),
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.size(size).rotate(rotation), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val r = this.size.minDimension / 2f
-            drawCircle(color)
-            // surcos
-            var rad = r * 0.42f
-            while (rad < r * 0.97f) {
-                drawCircle(
-                    Color.Black.copy(alpha = 0.22f), radius = rad, style = Stroke(width = 1.2f)
-                )
-                rad += r * 0.035f
-            }
-            // brillo (reflejos de luz en el vinilo)
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.13f),
-                        Color.Transparent,
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.13f),
-                        Color.Transparent,
-                        Color.Transparent,
-                    )
-                )
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxSize(0.36f)
-                .clip(CircleShape)
-                .background(Color(0xFFC49A5A))
-        ) {
-            if (art != null) {
-                Image(
-                    art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                )
-            }
-        }
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Color.Black))
-    }
-}
+    Canvas(modifier.size(size).graphicsLayer { rotationZ = rotation }) {
+        val r = this.size.minDimension / 2f
+        val c = center
+        val dark = lerp(color, Color.Black, 0.55f)
 
-/** Brazo del tocadiscos. progress 0..1 mueve la aguja hacia el centro del disco. */
-@Composable
-fun Tonearm(angleDeg: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val pivot = Offset(size.width * 0.72f, size.height * 0.12f)
-        val len = size.height * 0.78f
-        // base
-        drawCircle(Color(0xFF1C1C1C), radius = size.width * 0.20f, center = pivot)
-        drawCircle(Color(0xFF3A3A3A), radius = size.width * 0.12f, center = pivot)
-        rotateScope(angleDeg, pivot) {
-            // brazo
-            drawLine(
-                Color(0xFFE6E6E6), pivot, Offset(pivot.x, pivot.y + len),
-                strokeWidth = size.width * 0.045f
-            )
-            // cabezal
-            drawRect(
-                Color(0xFFBEBEBE),
-                topLeft = Offset(pivot.x - size.width * 0.05f, pivot.y + len - 6f),
-                size = androidx.compose.ui.geometry.Size(size.width * 0.10f, size.height * 0.10f)
-            )
-            // contrapeso
+        // sombra (simétrica para que no "gire" con el disco)
+        drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r * 1.03f, center = c)
+        // cuerpo
+        drawCircle(
+            brush = Brush.radialGradient(listOf(color, dark), center = c, radius = r),
+            radius = r, center = c,
+        )
+        // surcos finos
+        var g = r * 0.40f
+        while (g < r * 0.97f) {
             drawCircle(
-                Color(0xFF2A2A2A), radius = size.width * 0.07f,
-                center = Offset(pivot.x, pivot.y - size.width * 0.14f)
+                color = Color.Black.copy(alpha = 0.20f), radius = g, center = c,
+                style = Stroke(width = 1.1f),
+            )
+            g += r * 0.03f
+        }
+        // separadores de pista (fracciones del radio)
+        for (b in separators) {
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.35f), radius = r * b, center = c,
+                style = Stroke(width = 3f),
             )
         }
+        // reflejos de luz
+        drawCircle(
+            brush = Brush.sweepGradient(
+                listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.14f),
+                    Color.Transparent,
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.14f),
+                    Color.Transparent,
+                    Color.Transparent,
+                ),
+                center = c,
+            ),
+            radius = r, center = c,
+        )
+        // etiqueta: aro marrón + centro crema
+        drawCircle(color = Color(0xFF8A6A45), radius = r * 0.36f, center = c)
+        drawCircle(
+            color = Color(0xFF5E4528), radius = r * 0.36f, center = c,
+            style = Stroke(width = r * 0.018f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFF6E7C4), Color(0xFFD9BF8C)), center = c, radius = r * 0.27f
+            ),
+            radius = r * 0.27f, center = c,
+        )
+        drawCircle(color = Color(0xFF101010), radius = r * 0.035f, center = c)
     }
 }

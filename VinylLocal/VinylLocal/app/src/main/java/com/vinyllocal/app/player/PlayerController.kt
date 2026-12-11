@@ -115,6 +115,14 @@ class PlayerController(private val context: Context) {
     fun pause() { controller?.pause() }
     fun resume() { controller?.play() }
 
+    /** Salta a una pista y a una posición exacta (soltar la aguja en medio de un surco). */
+    fun seekTo(index: Int, positionMs: Long) {
+        controller?.let {
+            it.seekTo(index, positionMs)
+            it.play()
+        }
+    }
+
     fun seekToIndex(index: Int) {
         controller?.apply {
             seekTo(index, 0L)
