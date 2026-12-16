@@ -12,14 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,6 +23,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -45,7 +47,6 @@ import com.vinyllocal.app.ui.components.*
 import com.vinyllocal.app.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -56,11 +57,16 @@ private const val SIDE_FRAC = 0.63f      // ancho del borde inferior de la porta
 private const val TOP_SCALE = 1.17f      // el borde superior de la portada es más ancho (está más cerca)
 private const val COVER_ASPECT = 0.82f   // alto / ancho: la portada se ve aplastada
 private const val FRONT_TILT = -8f       // la parte de arriba se acerca a la cámara
+private const val PERSP_A = 0.0098f      // cuánto se achican las tiras con la distancia (perspectiva)
+private const val STEP0 = 22f            // separación (dp) entre las dos primeras tiras de la pila
 
 /**
- * Pantalla 1: caja de discos en 3D.
- * Desliza arriba/abajo: la portada del frente se voltea hacia la pila (las ya vistas
- * quedan como tiras finas con su pestaña de artista) y aparece la siguiente.
+ * Pantalla 1: caja de discos en 3D, como una caja real vista desde arriba.
+ *  - La portada de adelante es el disco actual.
+ *  - DETRÁS hay una pila de tiras con todos los discos que faltan: es tan larga como la cantidad
+ *    de discos (perspectiva: más lejos = más pequeño) y las paredes del cajón se alargan con ella.
+ *  - Los discos ya vistos quedan volteados hacia adelante (tapa oscura + cantos de colores).
+ * Desliza arriba/abajo para pasar de disco.
  */
 @Composable
 fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: () -> Unit) {
@@ -72,7 +78,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
     val woodDark = rememberTexture(R.drawable.tex_wood_dark)
     val woodTable = rememberTexture(R.drawable.tex_wood_table)
 
-    // Posición continua en la pila: 0f = primer álbum, 1f = segundo, ...
+    // Posición continua en la caja: 0f = primer álbum, 1f = segundo, ...
     val pos = remember { Animatable(0f) }
     LaunchedEffect(albums.size) {
         if (albums.isNotEmpty() && pos.value > albums.lastIndex) {
@@ -80,7 +86,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
         }
     }
 
-    // Al cambiar de álbum (p. ej. desde el tocadiscos), la pila se coloca en ese álbum
+    // Al cambiar de álbum (p. ej. desde el tocadiscos), la caja se coloca en ese álbum
     LaunchedEffect(selected?.id, albums.size) {
         val i = albums.indexOfFirst { it.id == selected?.id }
         if (i >= 0 && i != pos.value.roundToInt()) pos.animateTo(i.toFloat(), spring())
@@ -132,7 +138,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
 
         Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
-                // Barra superior: ajustes, LCD, play/pausa
+                // Barra superior: ajustes, LCD, Chromecast, play/pausa
                 Row(
                     Modifier
                         .align(Alignment.CenterHorizontally)
@@ -189,60 +195,93 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                     val wDp = maxWidth
                     val hDp = maxHeight
 
-                    val side = minOf(wDp * SIDE_FRAC, (hDp - 120.dp) * 0.5f / COVER_ASPECT)  // ancho del borde inferior de la portada
-                    val coverH = side * COVER_ASPECT            // alto aparente de la portada
-                    val yFront = hDp - 120.dp                   // borde inferior de la portada frontal
+                    // ---------- geometría ----------
+                    val side = minOf(wDp * SIDE_FRAC, (hDp - 120.dp) * 0.5f / COVER_ASPECT)
+                    val coverH = side * COVER_ASPECT
+                    val yFront = hDp - 120.dp                  // borde inferior de la portada frontal
                     val frontTop = yFront - coverH
-                    val stripH = 30.dp
-                    val step = 20.dp                            // separación entre tiras (pila densa)
-                    val pileBottom = frontTop + 8.dp            // borde inferior de la 1.ª tira
-                    val maxStrips = ((pileBottom - stripH) / step + 1f).toInt().coerceIn(3, 30)
+                    val stripW1 = side * TOP_SCALE             // ancho de la 1.ª tira (justo detrás)
+                    val stripH1 = 28.dp
+                    val yB1 = frontTop + 6.dp                  // borde inferior de la 1.ª tira
+                    val dF = STEP0 / PERSP_A                   // distancia (dp) al punto de fuga
 
-                    Box(Modifier.fillMaxSize()) {
+                    // perspectiva: k = lugar en la pila (1 = la más cercana). Más lejos = más pequeño y más arriba
+                    fun u(k: Float): Float = 1f / (1f + PERSP_A * (k - 1f))
+                    fun yBk(k: Float): Dp = yB1 - (dF * (1f - u(k))).dp
+                    fun wk(k: Float): Dp = stripW1 * u(k)
+                    fun hk(k: Float): Dp = stripH1 * u(k)
 
-                        // ---- Cajón: interior oscuro y paredes de madera en perspectiva ----
+                    val n = albums.size
+                    val p = pos.value
+                    val flipped = floor(p).toInt().coerceIn(0, n)   // discos ya vistos (volteados adelante)
+
+                    Box(Modifier.fillMaxSize().clipToBounds()) {
+
+                        // ---- Cajón: interior oscuro + paredes que se alargan con la pila ----
                         Canvas(Modifier.fillMaxSize().zIndex(-100f)) {
                             val w = size.width
-                            val topY = (frontTop - 26.dp).toPx()
-                            val botY = (yFront + 70.dp).toPx()
+                            val cx = w / 2f
+                            val remaining = (n - 1 - p).coerceAtLeast(0f)
+                            val kBack = remaining + 1.6f                  // fondo del cajón
+                            // dónde se sale de la pantalla por arriba
+                            var kClip = 1f
+                            while (kClip < kBack && yBk(kClip) > (-30).dp) kClip += 1f
+                            val kEnd = minOf(kClip, kBack)
+                            val backVisible = kClip >= kBack
+
+                            val ue = u(kEnd)
+                            val yBack = yBk(kEnd).toPx()
+                            val yTop1 = yB1.toPx()
+                            val yBot = (yFront + 70.dp).toPx()
+                            val gap = 5.dp.toPx()
+                            val wallT = 28.dp.toPx()
+                            val inBack = wk(kEnd).toPx() / 2f + gap * ue
+                            val inTop = stripW1.toPx() / 2f + gap
+                            val inBot = (side * 1.18f).toPx() / 2f
 
                             val interior = Path().apply {
-                                moveTo(w * 0.12f, topY); lineTo(w * 0.88f, topY)
-                                lineTo(w * 0.915f, botY); lineTo(w * 0.085f, botY); close()
+                                moveTo(cx - inBack, yBack); lineTo(cx + inBack, yBack)
+                                lineTo(cx + inTop, yTop1); lineTo(cx + inBot, yBot)
+                                lineTo(cx - inBot, yBot); lineTo(cx - inTop, yTop1); close()
                             }
                             drawPath(interior, Color(0xFF090604))
 
-                            val left = Path().apply {
-                                moveTo(w * 0.05f, topY); lineTo(w * 0.12f, topY)
-                                lineTo(w * 0.085f, botY); lineTo(0f, botY); close()
-                            }
-                            val right = Path().apply {
-                                moveTo(w * 0.95f, topY); lineTo(w * 0.88f, topY)
-                                lineTo(w * 0.915f, botY); lineTo(w, botY); close()
-                            }
-                            for (wall in listOf(left, right)) {
-                                drawPath(wall, woodDark)
-                                drawPath(wall, Color(0x55000000))
+                            for (sgn in listOf(-1f, 1f)) {
+                                val wall = Path().apply {
+                                    moveTo(cx + sgn * (inBack + wallT * ue), yBack)
+                                    lineTo(cx + sgn * inBack, yBack)
+                                    lineTo(cx + sgn * inTop, yTop1)
+                                    lineTo(cx + sgn * inBot, yBot)
+                                    lineTo(cx + sgn * (inBot + wallT * 1.15f), yBot)
+                                    lineTo(cx + sgn * (inTop + wallT), yTop1)
+                                    close()
+                                }
+                                drawPath(wall, woodTable)
+                                drawPath(wall, Color(0x66000000))
                                 drawPath(wall, Color(0x22FFFFFF), style = Stroke(2.dp.toPx()))
                             }
-                            // travesaño del fondo
-                            drawRect(
-                                color = Color(0xFF1A120B),
-                                topLeft = Offset(w * 0.05f, topY - 8.dp.toPx()),
-                                size = androidx.compose.ui.geometry.Size(w * 0.90f, 8.dp.toPx()),
-                            )
+                            // pared del fondo: solo si el cajón termina dentro de la pantalla
+                            if (backVisible) {
+                                val bh = 26.dp.toPx() * ue
+                                val bw = inBack + wallT * ue
+                                drawRect(
+                                    brush = woodTable,
+                                    topLeft = Offset(cx - bw, yBack - bh),
+                                    size = androidx.compose.ui.geometry.Size(bw * 2f, bh),
+                                )
+                                drawRect(
+                                    color = Color(0x66000000),
+                                    topLeft = Offset(cx - bw, yBack - bh),
+                                    size = androidx.compose.ui.geometry.Size(bw * 2f, bh),
+                                )
+                            }
                         }
 
                         // ---- Portadas y tiras ----
-                        if (albums.isNotEmpty()) {
-                            val p = pos.value
-                            val lo = (floor(p).toInt() - maxStrips - 1).coerceAtLeast(0)
-                            val hi = (ceil(p).toInt() + 1).coerceAtMost(albums.lastIndex)
-                            val stripW = side * TOP_SCALE
-
-                            for (i in lo..hi) {
+                        if (n > 0) {
+                            var i = floor(p).toInt().coerceIn(0, n - 1)
+                            while (i < n) {
                                 val d = i - p
-                                if (d >= 1f) continue            // aún escondida detrás de la frontal
                                 val album = albums[i]
 
                                 val w: Dp
@@ -250,33 +289,40 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                                 val yBottom: Dp
                                 val tilt: Float
                                 val z: Float
-                                val stripness: Float
+                                var stripness = 0f
+                                var backness = 0f
                                 when {
-                                    d >= 0f -> {                 // portada frontal / lista para aparecer
+                                    d >= 1f -> {                 // en la pila, detrás de la portada
+                                        w = wk(d); h = hk(d); yBottom = yBk(d)
+                                        tilt = 0f; z = 8f - d * 0.01f; stripness = 1f
+                                    }
+                                    d > 0f -> {                  // sube de la pila hacia el frente
+                                        val t = 1f - d
+                                        w = lerp(wk(1f), side, t)
+                                        h = lerp(hk(1f), coverH, t)
+                                        yBottom = lerp(yBk(1f), yFront, t)
+                                        tilt = FRONT_TILT * t
+                                        z = 9.5f
+                                        stripness = (1f - t / 0.45f).coerceIn(0f, 1f)
+                                    }
+                                    d == 0f -> {                 // portada frontal
                                         w = side; h = coverH; yBottom = yFront
-                                        tilt = FRONT_TILT; z = 9f - d; stripness = 0f
+                                        tilt = FRONT_TILT; z = 9f
                                     }
-                                    d > -1f -> {                 // volteándose hacia la pila
+                                    else -> {                    // se voltea hacia adelante (queda como tapa)
                                         val t = -d
-                                        w = lerp(side, stripW, t)
-                                        h = lerp(coverH, stripH, t)
-                                        yBottom = lerp(yFront, pileBottom, t)
+                                        w = lerp(side, side * 1.08f, t)
+                                        h = lerp(coverH, 44.dp, t)
+                                        yBottom = lerp(yFront, yFront + 44.dp, t)
                                         tilt = FRONT_TILT * (1f - t)
-                                        z = 10f
-                                        stripness = ((t - 0.6f) / 0.4f).coerceIn(0f, 1f)
-                                    }
-                                    else -> {                    // ya en la pila, como tira
-                                        val k = -d
-                                        w = (stripW * (1f - 0.0075f * (k - 1f))).coerceAtLeast(side)
-                                        h = stripH
-                                        yBottom = pileBottom - step * (k - 1f)
-                                        tilt = 0f; z = -k; stripness = 1f
+                                        z = 12f
+                                        backness = ((t - 0.4f) / 0.4f).coerceIn(0f, 1f)
                                     }
                                 }
-                                val alpha = if (d <= -1f) (maxStrips + 0.5f + d).coerceIn(0f, 1f) else 1f
-                                // las tiras no quedan perfectamente alineadas (aspecto orgánico)
-                                val jitter = ((abs(album.id) % 9).toInt() - 4).dp * stripness
+                                if (d >= 1f && (yBottom - h) < (-60).dp) break   // ya fuera de la pantalla
 
+                                val jitter = ((abs(album.id) % 9).toInt() - 4).dp * stripness
+                                val idx = i
                                 key(album.id) {
                                     CrateCard(
                                         album = album,
@@ -286,52 +332,64 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                                             x = (wDp - w) / 2 + jitter, y = yBottom - h
                                         ),
                                         tilt = tilt,
-                                        alpha = alpha,
                                         z = z,
                                         stripness = stripness,
+                                        backness = backness,
                                         highlighted = album.id == selected?.id,
                                     ) {
-                                        if (i == pos.value.roundToInt()) vm.playAlbum(album)
-                                        else scope.launch { pos.animateTo(i.toFloat(), spring()) }
+                                        if (idx == pos.value.roundToInt()) vm.playAlbum(album)
+                                        else scope.launch { pos.animateTo(idx.toFloat(), spring()) }
                                     }
                                 }
+                                i++
                             }
                         }
 
-                        // ---- Tapa oscura abierta + cantos de otros discos (delante) ----
-                        Canvas(Modifier.fillMaxSize().zIndex(11f)) {
-                            val w = size.width
-                            val cw = side.toPx()
-                            val x0 = (w - cw) / 2
-                            val yF = yFront.toPx()
-                            val panelH = 44.dp.toPx()
-                            val panel = Path().apply {
-                                moveTo(x0, yF); lineTo(x0 + cw, yF)
-                                lineTo(x0 + cw * 1.15f, yF + panelH); lineTo(x0 - cw * 0.15f, yF + panelH)
-                                close()
-                            }
-                            drawPath(
-                                panel,
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF1B1B1B), Color(0xFF2C2C2C)),
-                                    startY = yF, endY = yF + panelH,
-                                )
-                            )
-                            val edgeColors = listOf(
-                                Color(0xFF1A1A1A), Color(0xFF5A2330), Color(0xFF202020), Color(0xFF8A6A2A)
-                            )
-                            var y = yF + panelH
-                            edgeColors.forEachIndexed { n, c ->
-                                val grow = cw * (0.15f + 0.012f * (n + 1))
-                                val eh = 6.dp.toPx()
-                                val edge = Path().apply {
-                                    moveTo(x0 - grow, y); lineTo(x0 + cw + grow, y)
-                                    lineTo(x0 + cw + grow + eh * 0.3f, y + eh); lineTo(x0 - grow - eh * 0.3f, y + eh)
+                        // ---- Discos ya vistos: tapa oscura volteada + cantos de colores (delante) ----
+                        if (flipped >= 1) {
+                            Canvas(Modifier.fillMaxSize().zIndex(11f)) {
+                                val w = size.width
+                                val cw = side.toPx()
+                                val x0 = (w - cw) / 2
+                                val yF = yFront.toPx()
+                                val panelH = 44.dp.toPx()
+                                val panel = Path().apply {
+                                    moveTo(x0, yF); lineTo(x0 + cw, yF)
+                                    lineTo(x0 + cw * 1.15f, yF + panelH); lineTo(x0 - cw * 0.15f, yF + panelH)
                                     close()
                                 }
-                                drawPath(edge, c)
-                                y += eh
+                                drawPath(
+                                    panel,
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF1B1B1B), Color(0xFF2C2C2C)),
+                                        startY = yF, endY = yF + panelH,
+                                    )
+                                )
+                                // cantos de los discos anteriores (hasta 4)
+                                var y = yF + panelH
+                                var j = 1
+                                while (j <= 4 && flipped - 1 - j >= 0) {
+                                    val c = lerpColor(albumColor(albums[flipped - 1 - j].id), Color.Black, 0.45f)
+                                    val grow = cw * (0.15f + 0.012f * j)
+                                    val eh = 6.dp.toPx()
+                                    val edge = Path().apply {
+                                        moveTo(x0 - grow, y); lineTo(x0 + cw + grow, y)
+                                        lineTo(x0 + cw + grow + eh * 0.3f, y + eh); lineTo(x0 - grow - eh * 0.3f, y + eh)
+                                        close()
+                                    }
+                                    drawPath(edge, c)
+                                    y += eh
+                                    j++
+                                }
                             }
+                            // tocar la tapa = volver al disco anterior
+                            Box(
+                                Modifier
+                                    .offset(x = (wDp - side * 1.1f) / 2, y = yFront)
+                                    .size(width = side * 1.1f, height = 60.dp)
+                                    .zIndex(12.5f)
+                                    .clickable { moveTo(-1) }
+                            )
                         }
 
                         // ---- Etiquetas pegadas en las paredes del cajón ----
@@ -343,15 +401,15 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                         ) {
                             drawRect(Color(0xE6E6DCC6))
                             var x = 3.dp.toPx()
-                            var n = 0
+                            var cnt = 0
                             while (x < size.width - 3.dp.toPx()) {
-                                val bw = if (n % 3 == 0) 2.2.dp.toPx() else 1.1.dp.toPx()
+                                val bw = if (cnt % 3 == 0) 2.2.dp.toPx() else 1.1.dp.toPx()
                                 drawRect(
                                     Color(0xFF222222),
                                     topLeft = Offset(x, 6.dp.toPx()),
                                     size = androidx.compose.ui.geometry.Size(bw, size.height - 12.dp.toPx()),
                                 )
-                                x += bw + 1.6.dp.toPx(); n++
+                                x += bw + 1.6.dp.toPx(); cnt++
                             }
                         }
                         Text(
@@ -383,7 +441,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
 
                         // ---- Borde frontal del cajón con el título del álbum ----
                         if (albums.isNotEmpty()) {
-                            val front = albums[pos.value.roundToInt().coerceIn(0, albums.lastIndex)]
+                            val front = albums[p.roundToInt().coerceIn(0, albums.lastIndex)]
                             Box(
                                 Modifier
                                     .offset(x = 0.dp, y = yFront + 70.dp)
@@ -406,7 +464,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
-                                        "${front.artist} · ${pos.value.roundToInt() + 1}/${albums.size}",
+                                        "${front.artist} · ${p.roundToInt() + 1}/${albums.size}",
                                         color = Color(0xFFBBAA99), fontSize = 11.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
@@ -437,8 +495,8 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
 }
 
 /**
- * Portada del frente (stripness = 0) o tira fina de la pila (stripness = 1):
- * cuerpo oscuro, franja de la portada y pestaña con el artista.
+ * Portada del frente (stripness = 0), tira de la pila (stripness = 1) o tapa volteada (backness).
+ * La tira es el disco visto de canto: cuerpo oscuro, franja de la portada y pestaña con el artista.
  */
 @Composable
 private fun CrateCard(
@@ -447,9 +505,9 @@ private fun CrateCard(
     height: Dp,
     modifier: Modifier,
     tilt: Float,
-    alpha: Float,
     z: Float,
     stripness: Float,
+    backness: Float,
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
@@ -467,7 +525,6 @@ private fun CrateCard(
                 rotationX = tilt
                 cameraDistance = 2.4f * density
                 transformOrigin = TransformOrigin(0.5f, 1f)   // gira sobre su borde inferior
-                this.alpha = alpha
             }
             .clip(shape)
             .border(
@@ -486,7 +543,7 @@ private fun CrateCard(
             )
         } else {
             Box(Modifier.fillMaxSize().background(albumColor(album.id)), Alignment.Center) {
-                if (stripness < 0.2f) {
+                if (stripness < 0.2f && backness < 0.2f) {
                     Text(
                         album.title, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp,
                         textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -494,6 +551,11 @@ private fun CrateCard(
                     )
                 }
             }
+        }
+
+        // reverso oscuro cuando la portada se voltea hacia adelante
+        if (backness > 0f) {
+            Box(Modifier.fillMaxSize().alpha(backness).background(Color(0xFF1E1E1E)))
         }
 
         if (stripness > 0f) {
@@ -511,7 +573,7 @@ private fun CrateCard(
                     art, null,
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(bottom = 8.dp)
+                        .padding(bottom = 6.dp)
                         .fillMaxWidth()
                         .height(5.dp)
                         .alpha(stripness),
@@ -521,7 +583,7 @@ private fun CrateCard(
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(bottom = 8.dp)
+                        .padding(bottom = 6.dp)
                         .fillMaxWidth()
                         .height(5.dp)
                         .alpha(stripness)
@@ -547,7 +609,7 @@ private fun CrateCard(
                 color = Cream,
                 fontFamily = font,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 letterSpacing = 1.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

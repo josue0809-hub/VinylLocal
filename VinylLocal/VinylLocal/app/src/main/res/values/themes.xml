@@ -1,10 +1,15 @@
 <resources>
-    <style name="Theme.VinylLocal" parent="android:Theme.Material.NoActionBar">
+    <!-- Tema AppCompat: lo exigen los cuadros de diálogo de Chromecast (si no, la app se cierra) -->
+    <style name="Theme.VinylLocal" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#3A2614</item>
+        <item name="colorPrimaryDark">#1B1209</item>
+        <item name="colorAccent">#3CFF4A</item>
         <item name="android:windowBackground">#1B1209</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <!-- Solo para el botón de transmisión (MediaRouteButton necesita AppCompat) -->
+
+    <!-- Solo para el botón de transmisión (ícono blanco) -->
     <style name="CastButtonTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="mediaRouteButtonTint">#FFFFFF</item>
     </style>
