@@ -11,20 +11,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vinyllocal.app.R
 import com.vinyllocal.app.ui.theme.LcdGreen
+import kotlin.math.roundToInt
 
 /** Pantallita LCD con texto verde brillante (resplandor). */
 @Composable
@@ -114,8 +124,8 @@ fun vinylTint(albumId: Long): Color =
     Color.hsv((((albumId % 360) + 360) % 360).toFloat(), 0.55f, 0.32f)
 
 /**
- * Disco de vinilo: cuerpo con degradado, surcos, separadores de pista,
- * reflejos de luz y etiqueta crema con aro marrón.
+ * Disco de vinilo con la fotografía real (surcos y reflejos), un tinte suave por álbum,
+ * separadores de pista y la etiqueta crema con aro marrón encima.
  */
 @Composable
 fun Vinyl(
@@ -123,64 +133,70 @@ fun Vinyl(
     color: Color,
     rotation: Float = 0f,
     separators: List<Float> = listOf(0.58f, 0.74f, 0.88f),
+    labelArt: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
+    val disc = ImageBitmap.imageResource(R.drawable.vinyl_disc)
+    // versión viva del color del álbum (solo aporta el tono)
+    val mx = maxOf(color.red, color.green, color.blue).coerceAtLeast(0.01f)
+    val vivid = Color(color.red / mx, color.green / mx, color.blue / mx)
+
     Canvas(modifier.size(size).graphicsLayer { rotationZ = rotation }) {
         val r = this.size.minDimension / 2f
         val c = center
-        val dark = lerp(color, Color.Black, 0.55f)
+        val px = (r * 2f).roundToInt()
 
         // sombra (simétrica para que no "gire" con el disco)
-        drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r * 1.03f, center = c)
-        // cuerpo
-        drawCircle(
-            brush = Brush.radialGradient(listOf(color, dark), center = c, radius = r),
-            radius = r, center = c,
+        drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = r * 1.03f, center = c)
+        // fotografía del vinilo
+        drawImage(
+            image = disc,
+            dstSize = IntSize(px, px),
+            filterQuality = FilterQuality.High,
         )
-        // surcos finos
-        var g = r * 0.40f
-        while (g < r * 0.97f) {
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.20f), radius = g, center = c,
-                style = Stroke(width = 1.1f),
-            )
-            g += r * 0.03f
-        }
+        // tinte suave: conserva los reflejos y da un matiz distinto a cada álbum
+        drawCircle(
+            color = vivid, radius = r * 0.975f, center = c,
+            alpha = 0.30f, blendMode = BlendMode.Color,
+        )
         // separadores de pista (fracciones del radio)
         for (b in separators) {
             drawCircle(
-                color = Color.Black.copy(alpha = 0.35f), radius = r * b, center = c,
-                style = Stroke(width = 3f),
+                color = Color.White.copy(alpha = 0.16f), radius = r * b, center = c,
+                style = Stroke(width = 2f),
             )
         }
-        // reflejos de luz
-        drawCircle(
-            brush = Brush.sweepGradient(
-                listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = 0.14f),
-                    Color.Transparent,
-                    Color.Transparent,
-                    Color.White.copy(alpha = 0.14f),
-                    Color.Transparent,
-                    Color.Transparent,
+        // etiqueta: con la tapa del álbum (recortada en círculo) o aro marrón + centro crema
+        val lr = r * 0.34f
+        if (labelArt != null) {
+            val sq = minOf(labelArt.width, labelArt.height)
+            clipPath(Path().apply { addOval(Rect(center = c, radius = lr)) }) {
+                drawImage(
+                    image = labelArt,
+                    srcOffset = IntOffset((labelArt.width - sq) / 2, (labelArt.height - sq) / 2),
+                    srcSize = IntSize(sq, sq),
+                    dstOffset = IntOffset((c.x - lr).roundToInt(), (c.y - lr).roundToInt()),
+                    dstSize = IntSize((lr * 2f).roundToInt(), (lr * 2f).roundToInt()),
+                    filterQuality = FilterQuality.Medium,
+                )
+            }
+            drawCircle(
+                color = Color(0xFF2A1E12), radius = lr, center = c,
+                style = Stroke(width = r * 0.016f),
+            )
+        } else {
+            drawCircle(color = Color(0xFF8A6A45), radius = r * 0.345f, center = c)
+            drawCircle(
+                color = Color(0xFF5E4528), radius = r * 0.345f, center = c,
+                style = Stroke(width = r * 0.018f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFF6E7C4), Color(0xFFD9BF8C)), center = c, radius = r * 0.26f
                 ),
-                center = c,
-            ),
-            radius = r, center = c,
-        )
-        // etiqueta: aro marrón + centro crema
-        drawCircle(color = Color(0xFF8A6A45), radius = r * 0.36f, center = c)
-        drawCircle(
-            color = Color(0xFF5E4528), radius = r * 0.36f, center = c,
-            style = Stroke(width = r * 0.018f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(Color(0xFFF6E7C4), Color(0xFFD9BF8C)), center = c, radius = r * 0.27f
-            ),
-            radius = r * 0.27f, center = c,
-        )
-        drawCircle(color = Color(0xFF101010), radius = r * 0.035f, center = c)
+                radius = r * 0.26f, center = c,
+            )
+        }
+        drawCircle(color = Color(0xFF101010), radius = r * 0.032f, center = c)
     }
 }

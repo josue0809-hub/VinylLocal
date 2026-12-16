@@ -17,7 +17,11 @@ object MusicScanner {
     private const val ALBUM_ARTIST_COL = "album_artist" // MediaStore.Audio.Media.ALBUM_ARTIST (API 30)
 
     suspend fun scan(context: Context): List<Song> = withContext(Dispatchers.IO) {
-        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val collection = if (Build.VERSION.SDK_INT >= 29) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
         val projection = buildList {
             add(MediaStore.Audio.Media._ID)
             add(MediaStore.Audio.Media.TITLE)

@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "com.vinyllocal.app"
-        minSdk = 29          // loadThumbnail() para portadas requiere API 29
+        minSdk = 24          // Android 7+ (TV boxes antiguos); las funciones nuevas están protegidas por versión
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 9
+        versionName = "0.6.0"
     }
 
     buildTypes {
@@ -55,4 +55,11 @@ dependencies {
     // Reproducción (ExoPlayer + MediaSession para segundo plano y notificación)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+
+    // Chromecast: CastPlayer + botón de transmisión
+    implementation("androidx.media3:media3-cast:1.4.1")
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.3")
 }

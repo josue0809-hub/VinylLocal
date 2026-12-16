@@ -4,7 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,7 +23,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vinyllocal.app.cast.CastSupport
 import com.vinyllocal.app.ui.screens.CrateScreen
 import com.vinyllocal.app.ui.screens.SettingsScreen
 import com.vinyllocal.app.ui.screens.TurntableScreen
@@ -32,10 +34,11 @@ import com.vinyllocal.app.ui.theme.WoodBrush
 
 enum class Screen { Crate, Turntable, Settings }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        CastSupport.init(this)
         setContent { VinylTheme { App() } }
     }
 }
@@ -56,6 +59,14 @@ fun App(vm: MainViewModel = viewModel()) {
     ) { result -> granted = result[audioPerm] == true }
 
     LaunchedEffect(granted) { if (granted) vm.load() }
+
+    // Aviso cuando un archivo no se puede reproducir y se salta a la siguiente pista
+    val playerState by vm.player.state.collectAsState()
+    LaunchedEffect(playerState.skipped) {
+        if (playerState.skipped > 0) {
+            Toast.makeText(ctx, "No se pudo reproducir esa pista", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var screen by rememberSaveable { mutableStateOf(Screen.Crate) }
     BackHandler(enabled = screen != Screen.Crate) { screen = Screen.Crate }

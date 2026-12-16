@@ -3,8 +3,10 @@ package com.vinyllocal.app.player
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -22,6 +24,8 @@ data class PlayerState(
     val durationMs: Long = 0,
     val hasQueue: Boolean = false,
     val shuffle: Boolean = false,
+    val audioInfo: String? = null,   // p. ej. "FLAC · 44.1 kHz"
+    val skipped: Int = 0,            // cuántas pistas se saltaron por error
 ) {
     val progress: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -33,6 +37,7 @@ class PlayerController(private val context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var pending: (() -> Unit)? = null
+    private var skipped = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val _state = MutableStateFlow(PlayerState())
@@ -40,6 +45,11 @@ class PlayerController(private val context: Context) {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
+
+        override fun onPlayerError(error: PlaybackException) {
+            skipped++
+            controller?.let { publish(it) }
+        }
     }
 
     fun connect() {
@@ -73,7 +83,44 @@ class PlayerController(private val context: Context) {
             durationMs = p.duration.coerceAtLeast(0L),
             hasQueue = p.mediaItemCount > 0,
             shuffle = p.shuffleModeEnabled,
+            audioInfo = audioInfo(p),
+            skipped = skipped,
         )
+    }
+
+    /** Etiqueta con el formato real de la pista: "FLAC · 44.1 kHz", "MP3 · 320 kbps · 44.1 kHz"… */
+    private fun audioInfo(p: Player): String? {
+        val group = p.currentTracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 && it.isSelected }
+            ?: return null
+        val f = group.getTrackFormat(0)
+        val mime = f.sampleMimeType ?: return null
+        val name = when (mime) {
+            "audio/mpeg", "audio/mpeg-L2" -> "MP3"
+            "audio/flac" -> "FLAC"
+            "audio/raw" -> "WAV"
+            "audio/mp4a-latm" -> "AAC"
+            "audio/vorbis" -> "OGG"
+            "audio/opus" -> "OPUS"
+            "audio/alac" -> "ALAC"
+            else -> mime.substringAfter('/').uppercase()
+        }
+        val parts = mutableListOf(name)
+        val lossy = name == "MP3" || name == "AAC" || name == "OGG" || name == "OPUS"
+        if (lossy && f.bitrate > 0) parts += "${f.bitrate / 1000} kbps"
+        if (name == "WAV") {
+            when (f.pcmEncoding) {
+                C.PCM_ENCODING_16BIT -> parts += "16 bit"
+                C.PCM_ENCODING_24BIT -> parts += "24 bit"
+                C.PCM_ENCODING_32BIT -> parts += "32 bit"
+                C.PCM_ENCODING_FLOAT -> parts += "32 bit float"
+            }
+        }
+        if (f.sampleRate > 0) {
+            val khz = f.sampleRate / 1000.0
+            parts += (if (f.sampleRate % 1000 == 0) "${khz.toInt()} kHz" else String.format("%.1f kHz", khz))
+        }
+        return parts.joinToString(" · ")
     }
 
     fun play(songs: List<Song>, startIndex: Int = 0) {

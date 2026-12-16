@@ -2,6 +2,7 @@ package com.vinyllocal.app.ui.components
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import android.util.Size
@@ -20,7 +21,7 @@ private val artCache = LruCache<Long, ImageBitmap>(64)
 
 private fun loadArt(ctx: Context, s: Song, size: Int): ImageBitmap? {
     // Canciones de MediaStore: miniatura del sistema. Carpetas externas: portada embebida.
-    if (s.uri.authority == "media") {
+    if (Build.VERSION.SDK_INT >= 29 && s.uri.authority == "media") {
         runCatching {
             return ctx.contentResolver.loadThumbnail(s.uri, Size(size, size), null).asImageBitmap()
         }

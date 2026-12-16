@@ -144,6 +144,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.play(album.songs, index)
     }
 
+    /** Pasa al álbum siguiente (+1) o anterior (-1) de la colección y lo reproduce. */
+    fun playRelativeAlbum(delta: Int) {
+        val list = albums
+        if (list.isEmpty()) return
+        val cur = list.indexOfFirst { it.id == selectedAlbum?.id }
+        val next = if (cur < 0) 0 else (cur + delta).mod(list.size)
+        playAlbum(list[next])
+    }
+
     /** Toda la colección en orden aleatorio, como un "álbum" virtual. */
     fun playAllShuffled() {
         val all = allSongs.shuffled()

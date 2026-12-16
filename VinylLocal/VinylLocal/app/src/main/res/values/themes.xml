@@ -4,4 +4,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- Solo para el botón de transmisión (MediaRouteButton necesita AppCompat) -->
+    <style name="CastButtonTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="mediaRouteButtonTint">#FFFFFF</item>
+    </style>
 </resources>
