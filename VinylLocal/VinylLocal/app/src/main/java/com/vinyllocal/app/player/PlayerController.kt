@@ -110,10 +110,10 @@ class PlayerController(private val context: Context) {
         if (lossy && f.bitrate > 0) parts += "${f.bitrate / 1000} kbps"
         if (name == "WAV") {
             when (f.pcmEncoding) {
-                C.PCM_ENCODING_16BIT -> parts += "16 bit"
-                C.PCM_ENCODING_24BIT -> parts += "24 bit"
-                C.PCM_ENCODING_32BIT -> parts += "32 bit"
-                C.PCM_ENCODING_FLOAT -> parts += "32 bit float"
+                C.ENCODING_PCM_16BIT -> parts += "16 bit"
+                C.ENCODING_PCM_24BIT -> parts += "24 bit"
+                C.ENCODING_PCM_32BIT -> parts += "32 bit"
+                C.ENCODING_PCM_FLOAT -> parts += "32 bit float"
             }
         }
         if (f.sampleRate > 0) {
