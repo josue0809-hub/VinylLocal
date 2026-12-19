@@ -69,7 +69,12 @@ private const val STEP0 = 22f            // separación (dp) entre las dos prime
  * Desliza arriba/abajo para pasar de disco.
  */
 @Composable
-fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: () -> Unit) {
+fun CrateScreen(
+    vm: MainViewModel,
+    onOpenTurntable: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenDetail: (Album) -> Unit,
+) {
     val ps by vm.player.state.collectAsState()
     val selected = vm.selectedAlbum
     val nowPlaying = selected?.songs?.getOrNull(ps.index)
@@ -85,6 +90,10 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
             pos.snapTo(albums.lastIndex.toFloat())
         }
     }
+
+    // Pista visual "Desliza" hasta que el usuario mueva la caja por primera vez
+    var hintGone by remember { mutableStateOf(false) }
+    LaunchedEffect(pos.value) { if (pos.value > 0.3f) hintGone = true }
 
     // Al cambiar de álbum (p. ej. desde el tocadiscos), la caja se coloca en ese álbum
     LaunchedEffect(selected?.id, albums.size) {
@@ -337,7 +346,7 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                                         backness = backness,
                                         highlighted = album.id == selected?.id,
                                     ) {
-                                        if (idx == pos.value.roundToInt()) vm.playAlbum(album)
+                                        if (idx == pos.value.roundToInt()) onOpenDetail(album)
                                         else scope.launch { pos.animateTo(idx.toFloat(), spring()) }
                                     }
                                 }
@@ -439,9 +448,42 @@ fun CrateScreen(vm: MainViewModel, onOpenTurntable: () -> Unit, onOpenSettings: 
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                         )
 
+                        // ---- Pista "Desliza" (solo la primera vez) ----
+                        if (!hintGone && albums.size > 1) {
+                            Text(
+                                "↑  Desliza",
+                                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .offset(x = (wDp - 120.dp) / 2, y = frontTop + coverH / 2)
+                                    .zIndex(14f)
+                                    .width(120.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xB3000000))
+                                    .padding(vertical = 8.dp),
+                            )
+                        }
+
                         // ---- Borde frontal del cajón con el título del álbum ----
                         if (albums.isNotEmpty()) {
                             val front = albums[p.roundToInt().coerceIn(0, albums.lastIndex)]
+                            // "+ Favorito" (como "+ Collect" del original)
+                            val fav = front.id.toString() in vm.favorites
+                            Text(
+                                if (fav) "✓  Favorito" else "+  Favorito",
+                                color = if (fav) LcdGreen else Cream,
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .offset(x = (wDp - 120.dp) / 2, y = yFront + 18.dp)
+                                    .zIndex(14f)
+                                    .width(120.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xCC111111))
+                                    .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
+                                    .clickable { vm.toggleFavorite(front) }
+                                    .padding(vertical = 8.dp),
+                            )
                             Box(
                                 Modifier
                                     .offset(x = 0.dp, y = yFront + 70.dp)

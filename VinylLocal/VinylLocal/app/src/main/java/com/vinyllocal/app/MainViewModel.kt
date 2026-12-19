@@ -42,6 +42,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var sortMode by mutableStateOf(settings.sort())
         private set
+    var favorites by mutableStateOf(settings.favorites())
+        private set
+    var detailAlbum by mutableStateOf<Album?>(null)
+        private set
 
     val songCount: Int get() = allSongs.size
 
@@ -137,6 +141,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.remove(uri)
         folders = settings.folders().toList()
         rescan()
+    }
+
+    fun openDetail(album: Album) { detailAlbum = album }
+
+    fun toggleFavorite(album: Album) {
+        val id = album.id.toString()
+        settings.setFavorite(id, id !in favorites)
+        favorites = settings.favorites()
+    }
+
+    /** Reproduce el álbum con sus pistas en orden aleatorio. */
+    fun playAlbumShuffled(album: Album) {
+        playAlbum(album.copy(songs = album.songs.shuffled()))
     }
 
     fun playAlbum(album: Album, index: Int = 0) {

@@ -26,13 +26,14 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vinyllocal.app.cast.CastSupport
+import com.vinyllocal.app.ui.screens.AlbumDetailScreen
 import com.vinyllocal.app.ui.screens.CrateScreen
 import com.vinyllocal.app.ui.screens.SettingsScreen
 import com.vinyllocal.app.ui.screens.TurntableScreen
 import com.vinyllocal.app.ui.theme.VinylTheme
 import com.vinyllocal.app.ui.theme.WoodBrush
 
-enum class Screen { Crate, Turntable, Settings }
+enum class Screen { Crate, Turntable, Settings, Detail }
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +72,8 @@ fun App(vm: MainViewModel = viewModel()) {
     var screen by rememberSaveable { mutableStateOf(Screen.Crate) }
     BackHandler(enabled = screen != Screen.Crate) { screen = Screen.Crate }
 
+    val detail = vm.detailAlbum
+
     when {
         !granted -> CenterMessage(
             "Necesito acceso a tu música para armar tu colección.",
@@ -94,10 +97,17 @@ fun App(vm: MainViewModel = viewModel()) {
             onSecond = { screen = Screen.Settings },
         ) { vm.load(); vm.rescan() }
 
-        screen == Screen.Crate -> CrateScreen(
+        screen == Screen.Detail && detail != null -> AlbumDetailScreen(
+            vm, detail,
+            onBack = { screen = Screen.Crate },
+            onOpenTurntable = { screen = Screen.Turntable },
+        )
+
+        screen == Screen.Crate || screen == Screen.Detail -> CrateScreen(
             vm,
             onOpenTurntable = { screen = Screen.Turntable },
             onOpenSettings = { screen = Screen.Settings },
+            onOpenDetail = { vm.openDetail(it); screen = Screen.Detail },
         )
         else -> TurntableScreen(vm) { screen = Screen.Crate }
     }

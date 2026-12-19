@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -178,6 +181,7 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
     val metal = rememberTexture(R.drawable.tex_metal)
     val wood = rememberTexture(R.drawable.tex_wood_table)
     val silver = ImageBitmap.imageResource(R.drawable.tex_silver)
+    val chrome: Brush = remember(silver) { ShaderBrush(ImageShader(silver, TileMode.Mirror, TileMode.Mirror)) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -388,63 +392,11 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.offset(x = wDp * DISC_X - rv, y = hDp * DISC_Y - rv),
                 )
 
-                // Brazo cromado en S
+                // Brazo cromado con la textura plateada
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val p = Offset(w * PIVOT_X, h * PIVOT_Y)
-                    val len = w * ARM_LEN
-
-                    rotateScope(degrees = dir - 90f, pivot = p) {
-                        // contrapeso
-                        drawLine(
-                            color = Color(0xFF262626),
-                            start = p, end = Offset(p.x, p.y - w * 0.11f),
-                            strokeWidth = w * 0.05f, cap = StrokeCap.Butt,
-                        )
-                        drawLine(
-                            color = Color(0xFF6A6A6A),
-                            start = Offset(p.x, p.y - w * 0.07f), end = Offset(p.x, p.y - w * 0.075f),
-                            strokeWidth = w * 0.052f, cap = StrokeCap.Butt,
-                        )
-
-                        val arm = Path().apply {
-                            moveTo(p.x, p.y)
-                            cubicTo(
-                                p.x + len * 0.10f, p.y + len * 0.35f,
-                                p.x - len * 0.12f, p.y + len * 0.65f,
-                                p.x, p.y + len,
-                            )
-                        }
-                        translate(left = 6f, top = 8f) {
-                            drawPath(arm, Color(0x55000000), style = Stroke(w * 0.03f, cap = StrokeCap.Round))
-                        }
-                        drawPath(arm, Color(0xFF5E5E5E), style = Stroke(w * 0.026f, cap = StrokeCap.Round))
-                        drawPath(arm, Color(0xFFD6D6D6), style = Stroke(w * 0.017f, cap = StrokeCap.Round))
-                        drawPath(arm, Color.White.copy(alpha = 0.9f), style = Stroke(w * 0.005f, cap = StrokeCap.Round))
-
-                        // cabezal + cápsula
-                        val hs = Offset(p.x - w * 0.022f, p.y + len - h * 0.012f)
-                        drawRect(
-                            color = Color(0xFFBEBEBE), topLeft = hs,
-                            size = androidx.compose.ui.geometry.Size(w * 0.044f, h * 0.055f),
-                        )
-                        drawRect(
-                            color = Color(0xFF2A2A2A),
-                            topLeft = Offset(hs.x + w * 0.006f, hs.y + h * 0.03f),
-                            size = androidx.compose.ui.geometry.Size(w * 0.032f, h * 0.022f),
-                        )
-                        // palanca de levantado
-                        drawLine(
-                            color = Color(0xFFCFCFCF),
-                            start = Offset(p.x + w * 0.02f, p.y + len - h * 0.005f),
-                            end = Offset(p.x + w * 0.05f, p.y + len + h * 0.04f),
-                            strokeWidth = w * 0.008f, cap = StrokeCap.Round,
-                        )
-                    }
-                    // eje del brazo
-                    drawCircle(color = Color(0xFFCCCCCC), radius = w * 0.035f, center = p)
-                    drawCircle(color = Color(0xFF555555), radius = w * 0.015f, center = p)
+                    drawTonearm(Offset(w * PIVOT_X, h * PIVOT_Y), w * ARM_LEN, w * 0.8f, dir, chrome)
                 }
 
                 // Etiqueta "USED"
@@ -603,25 +555,35 @@ private fun armDirGeo(p: Offset, c: Offset, rv: Float, len: Float, progress: Flo
     return alpha - phi
 }
 
-/** Brazo cromado: contrapeso cilíndrico, tubo en S y cabezal. u = unidad de escala. */
-private fun DrawScope.drawTonearm(p: Offset, len: Float, u: Float, dirDeg: Float) {
+/**
+ * Brazo cromado: contrapeso cilíndrico, tubo en S, cabezal y capuchón del eje.
+ * `chrome` es el pincel con la textura plateada; encima se pintan sombras y brillos
+ * para que se lea como metal pulido y redondeado. u = unidad de escala.
+ */
+private fun DrawScope.drawTonearm(p: Offset, len: Float, u: Float, dirDeg: Float, chrome: Brush) {
+    // sombreado de cilindro: oscuro en los bordes, brillo hacia el lado de la luz
+    fun cyl(x0: Float, x1: Float) = Brush.horizontalGradient(
+        listOf(Color(0xCC121212), Color(0x00FFFFFF), Color(0x77FFFFFF), Color(0x00FFFFFF), Color(0xCC121212)),
+        startX = x0, endX = x1,
+    )
+
     rotateScope(degrees = dirDeg - 90f, pivot = p) {
-        // contrapeso (cilindro plateado) con anillo oscuro
+        // contrapeso (cilindro cromado con anillos)
         val wl = u * 0.17f
         val ww = u * 0.07f
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                listOf(Color(0xFF7E7E7E), Color(0xFFF4F4F4), Color(0xFF6E6E6E)),
-                startX = p.x - ww, endX = p.x + ww,
-            ),
-            topLeft = Offset(p.x - ww, p.y - wl),
-            size = Size(ww * 2f, wl),
-            cornerRadius = CornerRadius(u * 0.02f),
-        )
+        val cwTop = Offset(p.x - ww, p.y - wl)
+        val cwSize = Size(ww * 2f, wl)
+        drawRoundRect(brush = chrome, topLeft = cwTop, size = cwSize, cornerRadius = CornerRadius(u * 0.02f))
+        drawRoundRect(brush = cyl(p.x - ww, p.x + ww), topLeft = cwTop, size = cwSize, cornerRadius = CornerRadius(u * 0.02f))
+        for (f in listOf(0.18f, 0.5f, 0.82f)) {          // ranuras del contrapeso
+            drawRect(
+                color = Color(0x55000000),
+                topLeft = Offset(p.x - ww, p.y - wl + wl * f), size = Size(ww * 2f, u * 0.006f),
+            )
+        }
         drawRect(
             color = Color(0xFF1E1E1E),
-            topLeft = Offset(p.x - ww * 1.05f, p.y - u * 0.02f),
-            size = Size(ww * 2.1f, u * 0.035f),
+            topLeft = Offset(p.x - ww * 1.05f, p.y - u * 0.02f), size = Size(ww * 2.1f, u * 0.035f),
         )
 
         // tubo en S
@@ -633,37 +595,53 @@ private fun DrawScope.drawTonearm(p: Offset, len: Float, u: Float, dirDeg: Float
                 p.x, p.y + len,
             )
         }
-        translate(left = 5f, top = 7f) {
-            drawPath(arm, Color(0x55000000), style = Stroke(u * 0.034f, cap = StrokeCap.Round))
+        translate(left = 5f, top = 8f) {
+            drawPath(arm, Color(0x66000000), style = Stroke(u * 0.036f, cap = StrokeCap.Round))
         }
-        drawPath(arm, Color(0xFF666666), style = Stroke(u * 0.03f, cap = StrokeCap.Round))
-        drawPath(arm, Color(0xFFD8D8D8), style = Stroke(u * 0.02f, cap = StrokeCap.Round))
-        drawPath(arm, Color.White.copy(alpha = 0.9f), style = Stroke(u * 0.006f, cap = StrokeCap.Round))
+        drawPath(arm, Color(0xFF3A3A3A), style = Stroke(u * 0.033f, cap = StrokeCap.Round))   // borde oscuro
+        drawPath(arm, chrome, style = Stroke(u * 0.026f, cap = StrokeCap.Round))             // textura plateada
+        drawPath(arm, Color(0x33000000), style = Stroke(u * 0.026f, cap = StrokeCap.Round))  // baja el brillo base
+        translate(left = u * 0.006f, top = u * 0.004f) {                                      // lado en sombra
+            drawPath(arm, Color(0x66000000), style = Stroke(u * 0.007f, cap = StrokeCap.Round))
+        }
+        translate(left = -u * 0.005f, top = -u * 0.004f) {                                    // brillo especular
+            drawPath(arm, Color.White.copy(alpha = 0.9f), style = Stroke(u * 0.0065f, cap = StrokeCap.Round))
+        }
 
-        // cabezal + cápsula + palanca
+        // cabezal cromado + cápsula + palanca
         val hx = p.x - u * 0.05f
         val hy = p.y + len - u * 0.02f
+        val hs = Size(u * 0.1f, u * 0.13f)
+        drawRoundRect(brush = chrome, topLeft = Offset(hx, hy), size = hs, cornerRadius = CornerRadius(u * 0.015f))
+        drawRoundRect(brush = cyl(hx, hx + u * 0.1f), topLeft = Offset(hx, hy), size = hs, cornerRadius = CornerRadius(u * 0.015f))
         drawRoundRect(
-            brush = Brush.horizontalGradient(
-                listOf(Color(0xFF9A9A9A), Color(0xFFE8E8E8), Color(0xFF8A8A8A)),
-                startX = hx, endX = hx + u * 0.1f,
-            ),
-            topLeft = Offset(hx, hy), size = Size(u * 0.1f, u * 0.13f),
-            cornerRadius = CornerRadius(u * 0.015f),
+            color = Color(0xFF2E2E2E), topLeft = Offset(hx, hy), size = hs,
+            cornerRadius = CornerRadius(u * 0.015f), style = Stroke(u * 0.004f),
         )
         drawRect(
             color = Color(0xFF232323),
             topLeft = Offset(hx + u * 0.012f, hy + u * 0.085f), size = Size(u * 0.076f, u * 0.05f),
         )
         drawLine(
-            color = Color(0xFFCFCFCF),
+            color = Color(0xFFD8D8D8),
             start = Offset(p.x + u * 0.045f, p.y + len),
             end = Offset(p.x + u * 0.09f, p.y + len + u * 0.07f),
             strokeWidth = u * 0.012f, cap = StrokeCap.Round,
         )
     }
-    // eje del brazo
-    drawCircle(color = Color(0xFFCCCCCC), radius = u * 0.045f, center = p)
+
+    // capuchón del eje (cromado, con reflejo)
+    val cap = u * 0.055f
+    drawCircle(color = Color(0x66000000), radius = cap * 1.1f, center = p + Offset(3f, 5f))
+    drawCircle(brush = chrome, radius = cap, center = p)
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0x88FFFFFF), Color(0x00FFFFFF), Color(0x99000000)),
+            center = p - Offset(cap * 0.25f, cap * 0.25f), radius = cap * 1.3f,
+        ),
+        radius = cap, center = p,
+    )
+    drawCircle(color = Color(0xFF2A2A2A), radius = cap, center = p, style = Stroke(u * 0.006f))
     drawCircle(color = Color(0xFF555555), radius = u * 0.02f, center = p)
 }
 
@@ -678,6 +656,7 @@ private fun TvTurntable(vm: MainViewModel, album: Album, ps: PlayerState, onBack
     val song = album.songs[index]
     val art = rememberAlbumArt(album.coverSong, 512)
     val silver = ImageBitmap.imageResource(R.drawable.tex_silver)
+    val chrome: Brush = remember(silver) { ShaderBrush(ImageShader(silver, TileMode.Mirror, TileMode.Mirror)) }
     val metal = rememberTexture(R.drawable.tex_metal)
     val wood = rememberTexture(R.drawable.tex_wood_table)
     val tint = remember(album.id) { vinylTint(album.id) }
@@ -872,7 +851,7 @@ private fun TvTurntable(vm: MainViewModel, album: Album, ps: PlayerState, onBack
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    drawTonearm(Offset(w * 0.824f, h * 0.19f), w * 0.504f, w * 0.55f, armAnim.value)
+                    drawTonearm(Offset(w * 0.824f, h * 0.19f), w * 0.504f, w * 0.55f, armAnim.value, chrome)
                 }
 
                 // Botón START/STOP (abajo a la izquierda) = reproducir / pausar

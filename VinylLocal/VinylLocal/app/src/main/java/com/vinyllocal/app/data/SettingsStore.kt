@@ -14,5 +14,11 @@ class SettingsStore(context: Context) {
     fun sort(): String = prefs.getString("sort", "artist") ?: "artist"
     fun setSort(value: String) = prefs.edit().putString("sort", value).apply()
 
+    fun favorites(): Set<String> = HashSet(prefs.getStringSet("favs", emptySet()) ?: emptySet())
+    fun setFavorite(id: String, on: Boolean) {
+        val cur = favorites()
+        prefs.edit().putStringSet("favs", if (on) cur + id else cur - id).apply()
+    }
+
     private companion object { const val KEY = "folders" }
 }
