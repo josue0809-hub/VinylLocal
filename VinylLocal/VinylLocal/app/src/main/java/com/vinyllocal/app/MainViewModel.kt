@@ -147,7 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openDetail(album: Album) { detailAlbum = album }
 
-    fun setShowDoor(on: Boolean) {
+    fun updateShowDoor(on: Boolean) {
         settings.setShowDoor(on)
         showDoor = on
     }
