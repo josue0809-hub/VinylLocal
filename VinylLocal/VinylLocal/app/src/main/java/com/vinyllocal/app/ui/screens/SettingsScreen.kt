@@ -56,7 +56,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 "Mostrar la puerta al iniciar", color = Color.White, fontSize = 16.sp,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = vm.showDoor, onCheckedChange = { vm.setShowDoor(it) })
+            Switch(checked = vm.showDoor, onCheckedChange = { vm.updateShowDoor(it) })
         }
         Spacer(Modifier.height(16.dp))
 
