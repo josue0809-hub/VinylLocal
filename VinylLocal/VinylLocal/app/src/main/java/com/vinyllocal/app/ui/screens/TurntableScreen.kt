@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -34,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -164,7 +167,7 @@ private fun armDirection(w: Float, h: Float, progress: Float?): Float {
 
 /** Pantalla 2: tocadiscos (arriba, metal) + mesa de madera con los discos (abajo). */
 @Composable
-fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun TurntableScreen(vm: MainViewModel, onOpenDetail: () -> Unit = {}, onBack: () -> Unit) {
     val album = vm.selectedAlbum ?: return
     val ps by vm.player.state.collectAsState()
 
@@ -182,6 +185,7 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
     val wood = rememberTexture(R.drawable.tex_wood_table)
     val silver = ImageBitmap.imageResource(R.drawable.tex_silver)
     val chrome: Brush = remember(silver) { ShaderBrush(ImageShader(silver, TileMode.Mirror, TileMode.Mirror)) }
+    val armImg = ImageBitmap.imageResource(R.drawable.tonearm)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -396,7 +400,7 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    drawTonearm(Offset(w * PIVOT_X, h * PIVOT_Y), w * ARM_LEN, w * 0.8f, dir, chrome)
+                    drawTonearmImage(armImg, Offset(w * PIVOT_X, h * PIVOT_Y), w * ARM_LEN, dir)
                 }
 
                 // Etiqueta "USED"
@@ -478,34 +482,40 @@ fun TurntableScreen(vm: MainViewModel, onBack: () -> Unit) {
                     .background(Brush.verticalGradient(listOf(Color(0x33000000), Color.Transparent, Color(0x88000000))))
             )
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                val screenW = LocalConfiguration.current.screenWidthDp.dp
-                val pageSize = screenW * 0.84f
-                val pager = rememberPagerState(initialPage = index) { album.songs.size }
-
-                // El deslizamiento del usuario cambia la canción...
-                LaunchedEffect(pager) {
-                    snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
-                        if (page != vm.player.state.value.index) vm.selectTrack(page)
+                // La tapa del álbum que suena, sobre la mesa (como en la app original).
+                // Desliza a los lados = pista anterior / siguiente. Tocarla abre el detalle.
+                val coverArt = rememberAlbumArt(song, 768)
+                var dragX by remember { mutableStateOf(0f) }
+                BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 6.dp)) {
+                    val coverSize = minOf(maxWidth * 0.86f, maxHeight * 0.94f)
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .size(coverSize)
+                                .rotate(-1.2f)
+                                .shadow(18.dp, RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(albumColor(album.id))
+                                .pointerInput(album) {
+                                    detectHorizontalDragGestures(
+                                        onDragEnd = {
+                                            if (dragX > 90f) vm.player.previous()
+                                            else if (dragX < -90f) vm.player.next()
+                                            dragX = 0f
+                                        },
+                                        onDragCancel = { dragX = 0f },
+                                    ) { change, dx ->
+                                        change.consume()
+                                        dragX += dx
+                                    }
+                                }
+                                .clickable { onOpenDetail() }
+                        ) {
+                            if (coverArt != null) {
+                                Image(coverArt, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                        }
                     }
-                }
-                // ...y los cambios de canción (siguiente, mezcla) mueven el pager.
-                LaunchedEffect(ps.index) {
-                    if (pager.currentPage != ps.index && ps.index in album.songs.indices) {
-                        pager.animateScrollToPage(ps.index)
-                    }
-                }
-
-                HorizontalPager(
-                    state = pager,
-                    pageSize = PageSize.Fixed(pageSize),
-                    contentPadding = PaddingValues(horizontal = (screenW - pageSize) / 2),
-                    modifier = Modifier.align(Alignment.Center),
-                ) {
-                    Vinyl(
-                        size = pageSize - 8.dp,
-                        color = tint,
-                        modifier = Modifier.padding(4.dp),
-                    )
                 }
 
                 // Mezclar y siguiente (abajo a la izquierda)
@@ -645,6 +655,39 @@ private fun DrawScope.drawTonearm(p: Offset, len: Float, u: Float, dirDeg: Float
     drawCircle(color = Color(0xFF555555), radius = u * 0.02f, center = p)
 }
 
+// Foto real del brazo (tonearm.png, 800x1120): puntos de referencia en píxeles de esa imagen
+private const val ARM_IMG_PIVOT_X = 636f    // centro de la caja redonda del eje
+private const val ARM_IMG_PIVOT_Y = 156f
+private const val ARM_IMG_LEN = 1021.7f     // distancia del eje a la punta de la aguja
+private const val ARM_IMG_DIR = 115.26f     // dirección eje -> aguja dentro de la imagen (grados)
+
+/**
+ * Dibuja la foto del brazo girada alrededor de su eje p, de modo que la aguja quede a
+ * `len` del eje y en la dirección `dirDeg` (la misma geometría que usa el resto de la pantalla).
+ */
+private fun DrawScope.drawTonearmImage(img: ImageBitmap, p: Offset, len: Float, dirDeg: Float) {
+    val k = len / ARM_IMG_LEN
+    val dst = IntSize((img.width * k).roundToInt(), (img.height * k).roundToInt())
+    val x = (p.x - ARM_IMG_PIVOT_X * k).roundToInt()
+    val y = (p.y - ARM_IMG_PIVOT_Y * k).roundToInt()
+    rotateScope(degrees = dirDeg - ARM_IMG_DIR, pivot = p) {
+        // sombra proyectada sobre la placa
+        drawImage(
+            image = img,
+            dstOffset = IntOffset(x + (8 * k).roundToInt() + 4, y + (14 * k).roundToInt() + 6),
+            dstSize = dst,
+            colorFilter = ColorFilter.tint(Color(0x66000000)),
+            filterQuality = FilterQuality.Medium,
+        )
+        drawImage(
+            image = img,
+            dstOffset = IntOffset(x, y),
+            dstSize = dst,
+            filterQuality = FilterQuality.High,
+        )
+    }
+}
+
 /**
  * Diseño para TV box / pantallas 16:9: el tornamesa COMPLETO (proporción del Pioneer de
  * referencia, con la placa plateada) a la izquierda y, a la derecha, la tapa del álbum que
@@ -657,6 +700,7 @@ private fun TvTurntable(vm: MainViewModel, album: Album, ps: PlayerState, onBack
     val art = rememberAlbumArt(album.coverSong, 512)
     val silver = ImageBitmap.imageResource(R.drawable.tex_silver)
     val chrome: Brush = remember(silver) { ShaderBrush(ImageShader(silver, TileMode.Mirror, TileMode.Mirror)) }
+    val armImg = ImageBitmap.imageResource(R.drawable.tonearm)
     val metal = rememberTexture(R.drawable.tex_metal)
     val wood = rememberTexture(R.drawable.tex_wood_table)
     val tint = remember(album.id) { vinylTint(album.id) }
@@ -851,7 +895,7 @@ private fun TvTurntable(vm: MainViewModel, album: Album, ps: PlayerState, onBack
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    drawTonearm(Offset(w * 0.824f, h * 0.19f), w * 0.504f, w * 0.55f, armAnim.value, chrome)
+                    drawTonearmImage(armImg, Offset(w * 0.824f, h * 0.19f), w * 0.504f, armAnim.value)
                 }
 
                 // Botón START/STOP (abajo a la izquierda) = reproducir / pausar

@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vinyllocal.app.cast.CastSupport
 import com.vinyllocal.app.ui.screens.AlbumDetailScreen
 import com.vinyllocal.app.ui.screens.CrateScreen
+import com.vinyllocal.app.ui.screens.EntranceScreen
 import com.vinyllocal.app.ui.screens.SettingsScreen
 import com.vinyllocal.app.ui.screens.TurntableScreen
 import com.vinyllocal.app.ui.theme.VinylTheme
@@ -73,8 +74,11 @@ fun App(vm: MainViewModel = viewModel()) {
     BackHandler(enabled = screen != Screen.Crate) { screen = Screen.Crate }
 
     val detail = vm.detailAlbum
+    var entered by rememberSaveable { mutableStateOf(!vm.showDoor) }
 
     when {
+        !entered -> EntranceScreen { entered = true }
+
         !granted -> CenterMessage(
             "Necesito acceso a tu música para armar tu colección.",
             buttonLabel = "Dar permiso",
@@ -109,7 +113,10 @@ fun App(vm: MainViewModel = viewModel()) {
             onOpenSettings = { screen = Screen.Settings },
             onOpenDetail = { vm.openDetail(it); screen = Screen.Detail },
         )
-        else -> TurntableScreen(vm) { screen = Screen.Crate }
+        else -> TurntableScreen(
+            vm,
+            onOpenDetail = { vm.selectedAlbum?.let { vm.openDetail(it); screen = Screen.Detail } },
+        ) { screen = Screen.Crate }
     }
 }
 

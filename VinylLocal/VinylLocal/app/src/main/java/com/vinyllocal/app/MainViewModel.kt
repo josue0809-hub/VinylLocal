@@ -44,6 +44,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var favorites by mutableStateOf(settings.favorites())
         private set
+    var showDoor by mutableStateOf(settings.showDoor())
+        private set
     var detailAlbum by mutableStateOf<Album?>(null)
         private set
 
@@ -144,6 +146,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDetail(album: Album) { detailAlbum = album }
+
+    fun setShowDoor(on: Boolean) {
+        settings.setShowDoor(on)
+        showDoor = on
+    }
 
     fun toggleFavorite(album: Album) {
         val id = album.id.toString()

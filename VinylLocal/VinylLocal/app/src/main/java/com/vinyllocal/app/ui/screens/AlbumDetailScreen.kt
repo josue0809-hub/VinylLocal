@@ -1,42 +1,52 @@
 package com.vinyllocal.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinyllocal.app.MainViewModel
 import com.vinyllocal.app.data.Album
+import com.vinyllocal.app.data.CoverStore
 import com.vinyllocal.app.ui.components.RoundButton
 import com.vinyllocal.app.ui.components.albumColor
+import com.vinyllocal.app.ui.components.invalidateArt
 import com.vinyllocal.app.ui.components.rememberAlbumArt
 import com.vinyllocal.app.ui.theme.LcdGreen
 
 private val Gray = Color(0xFF8A8A8A)
 
 /**
- * Detalle del álbum (como en la app original): tapa grande, título, artista,
- * acciones (favorito, mezclar, "gira esto") y la lista de pistas con su duración.
+ * Detalle del álbum: tapa grande (tócala para ampliarla con zoom), título, artista,
+ * acciones (favorito, mezclar, "gira esto", cambiar portada) y la lista de pistas con su duración.
  */
 @Composable
 fun AlbumDetailScreen(
@@ -49,6 +59,8 @@ fun AlbumDetailScreen(
     val playingThis = vm.selectedAlbum?.id == album.id
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp > cfg.screenHeightDp * 1.25f
+    var viewer by remember { mutableStateOf(false) }
+    BackHandler(enabled = viewer) { viewer = false }
 
     Box(
         Modifier
@@ -64,7 +76,12 @@ fun AlbumDetailScreen(
                     Modifier.weight(0.42f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                ) { Header(vm, album, coverSize = minOf((cfg.screenHeightDp * 0.5f).dp, 320.dp), onOpenTurntable) }
+                ) {
+                    Header(
+                        vm, album, coverSize = minOf((cfg.screenHeightDp * 0.5f).dp, 320.dp),
+                        onOpenViewer = { viewer = true }, onOpenTurntable = onOpenTurntable,
+                    )
+                }
                 LazyColumn(Modifier.weight(0.58f).fillMaxHeight()) {
                     itemsIndexed(album.songs) { i, _ ->
                         TrackRow(vm, album, i, playingThis && ps.index == i, onOpenTurntable)
@@ -80,7 +97,10 @@ fun AlbumDetailScreen(
                 item {
                     // un solo bloque (si no, los elementos de un item se superponen)
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Header(vm, album, coverSize = (cfg.screenWidthDp * 0.62f).dp, onOpenTurntable)
+                        Header(
+                            vm, album, coverSize = (cfg.screenWidthDp * 0.62f).dp,
+                            onOpenViewer = { viewer = true }, onOpenTurntable = onOpenTurntable,
+                        )
                         Spacer(Modifier.height(20.dp))
                         Text(
                             "PISTAS", color = Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -101,13 +121,28 @@ fun AlbumDetailScreen(
             size = 40.dp,
             onClick = onBack,
         )
+
+        if (viewer) CoverViewer(album) { viewer = false }
     }
 }
 
 @Composable
-private fun Header(vm: MainViewModel, album: Album, coverSize: Dp, onOpenTurntable: () -> Unit) {
+private fun Header(
+    vm: MainViewModel,
+    album: Album,
+    coverSize: Dp,
+    onOpenViewer: () -> Unit,
+    onOpenTurntable: () -> Unit,
+) {
+    val ctx = LocalContext.current
     val art = rememberAlbumArt(album.coverSong, 768)
     val fav = album.id.toString() in vm.favorites
+    val hasCustom = CoverStore.version >= 0 && CoverStore.has(ctx, album.id)
+
+    // elegir una portada de la galería (no requiere permisos)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && CoverStore.save(ctx, album.id, uri)) invalidateArt(album.id)
+    }
 
     Box(
         Modifier
@@ -115,6 +150,7 @@ private fun Header(vm: MainViewModel, album: Album, coverSize: Dp, onOpenTurntab
             .shadow(18.dp, RoundedCornerShape(4.dp))
             .clip(RoundedCornerShape(4.dp))
             .background(albumColor(album.id))
+            .clickable(onClick = onOpenViewer)
     ) {
         if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
@@ -129,33 +165,57 @@ private fun Header(vm: MainViewModel, album: Album, coverSize: Dp, onOpenTurntab
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.height(18.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActionButton(if (fav) "✓" else "+", if (fav) "EN FAVORITOS" else "FAVORITO", active = fav) {
-            vm.toggleFavorite(album)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton(
+            if (fav) "✓" else "+", if (fav) "EN FAVORITOS" else "FAVORITO",
+            active = fav, modifier = Modifier.weight(1f),
+        ) { vm.toggleFavorite(album) }
+        ActionButton("⇄", "MEZCLAR", modifier = Modifier.weight(1f)) {
+            vm.playAlbumShuffled(album); onOpenTurntable()
         }
-        ActionButton("⇄", "MEZCLAR") { vm.playAlbumShuffled(album); onOpenTurntable() }
-        ActionButton("◉", "GIRA ESTO") { vm.playAlbum(album); onOpenTurntable() }
+        ActionButton("◉", "GIRA ESTO", modifier = Modifier.weight(1f)) {
+            vm.playAlbum(album); onOpenTurntable()
+        }
+        ActionButton("▣", "PORTADA", active = hasCustom, modifier = Modifier.weight(1f)) {
+            picker.launch("image/*")
+        }
+    }
+    if (hasCustom) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Restaurar portada original",
+            color = Gray, fontSize = 12.sp, textDecoration = TextDecoration.Underline,
+            modifier = Modifier.clickable {
+                CoverStore.remove(ctx, album.id)
+                invalidateArt(album.id)
+            },
+        )
     }
 }
 
 @Composable
-private fun ActionButton(icon: String, label: String, active: Boolean = false, onClick: () -> Unit) {
+private fun ActionButton(
+    icon: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier
-            .width(96.dp)
+        modifier
             .clip(shape)
             .background(Color(0xFF111111))
             .border(1.dp, if (active) LcdGreen else Color(0xFF2A2A2A), shape)
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 12.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(icon, color = if (active) LcdGreen else Color.White, fontSize = 20.sp)
         Spacer(Modifier.height(4.dp))
         Text(
             label, color = if (active) LcdGreen else Color(0xFFCCCCCC), fontSize = 9.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, textAlign = TextAlign.Center,
         )
     }
 }
@@ -184,6 +244,54 @@ private fun TrackRow(
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         Text(formatDuration(song.durationMs), color = Gray, fontSize = 12.sp)
+    }
+}
+
+/** Visor de la portada a pantalla completa: pellizca para ampliar, arrastra para mover, doble toque para alternar. */
+@Composable
+private fun CoverViewer(album: Album, onClose: () -> Unit) {
+    val art = rememberAlbumArt(album.coverSong, 1024)
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (art != null) {
+            Image(
+                art, null,
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            scale = if (scale > 1f) 1f else 2.5f
+                            offset = Offset.Zero
+                        })
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            offset = if (scale <= 1.01f) Offset.Zero else offset + pan
+                        }
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+                contentScale = ContentScale.Fit,
+            )
+        }
+        RoundButton(
+            "✕",
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
+            size = 40.dp,
+            onClick = onClose,
+        )
+        Text(
+            "pellizca para ampliar  ·  doble toque",
+            color = Gray, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp),
+        )
     }
 }
 

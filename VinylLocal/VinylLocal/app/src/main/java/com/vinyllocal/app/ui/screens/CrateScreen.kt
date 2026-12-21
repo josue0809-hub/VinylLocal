@@ -58,7 +58,8 @@ private const val TOP_SCALE = 1.17f      // el borde superior de la portada es m
 private const val COVER_ASPECT = 0.82f   // alto / ancho: la portada se ve aplastada
 private const val FRONT_TILT = -8f       // la parte de arriba se acerca a la cámara
 private const val PERSP_A = 0.0098f      // cuánto se achican las tiras con la distancia (perspectiva)
-private const val STEP0 = 22f            // separación (dp) entre las dos primeras tiras de la pila
+private const val STEP0 = 22f
+private const val LAYER_H = 2.6f             // alto (dp) que suma cada disco ya visto a la pila del frente            // separación (dp) entre las dos primeras tiras de la pila
 
 /**
  * Pantalla 1: caja de discos en 3D, como una caja real vista desde arriba.
@@ -207,7 +208,9 @@ fun CrateScreen(
                     // ---------- geometría ----------
                     val side = minOf(wDp * SIDE_FRAC, (hDp - 120.dp) * 0.5f / COVER_ASPECT)
                     val coverH = side * COVER_ASPECT
-                    val yFront = hDp - 120.dp                  // borde inferior de la portada frontal
+                    val yFront0 = hDp - 120.dp                 // frente de la caja (sin discos vistos)
+                    val stackH = (minOf(pos.value, 60f) * LAYER_H).dp   // la pila de vistos crece y sube la portada
+                    val yFront = yFront0 - stackH              // borde inferior de la portada frontal
                     val frontTop = yFront - coverH
                     val stripW1 = side * TOP_SCALE             // ancho de la 1.ª tira (justo detrás)
                     val stripH1 = 28.dp
@@ -241,7 +244,7 @@ fun CrateScreen(
                             val ue = u(kEnd)
                             val yBack = yBk(kEnd).toPx()
                             val yTop1 = yB1.toPx()
-                            val yBot = (yFront + 70.dp).toPx()
+                            val yBot = (yFront0 + 70.dp).toPx()
                             val gap = 5.dp.toPx()
                             val wallT = 28.dp.toPx()
                             val inBack = wk(kEnd).toPx() / 2f + gap * ue
@@ -374,21 +377,29 @@ fun CrateScreen(
                                         startY = yF, endY = yF + panelH,
                                     )
                                 )
-                                // cantos de los discos anteriores (hasta 4)
-                                var y = yF + panelH
-                                var j = 1
-                                while (j <= 4 && flipped - 1 - j >= 0) {
-                                    val c = lerpColor(albumColor(albums[flipped - 1 - j].id), Color.Black, 0.45f)
-                                    val grow = cw * (0.15f + 0.012f * j)
-                                    val eh = 6.dp.toPx()
-                                    val edge = Path().apply {
-                                        moveTo(x0 - grow, y); lineTo(x0 + cw + grow, y)
-                                        lineTo(x0 + cw + grow + eh * 0.3f, y + eh); lineTo(x0 - grow - eh * 0.3f, y + eh)
-                                        close()
+                                // cantos terraceados de los discos anteriores: la pila crece al avanzar
+                                val lipTop = (yFront0 + 70.dp).toPx()
+                                val gap = (lipTop - (yF + panelH)).coerceAtLeast(0f)
+                                val nLayers = minOf(flipped - 1, 60)
+                                if (nLayers > 0 && gap > 0f) {
+                                    val eh = minOf(6.dp.toPx(), gap / nLayers)
+                                    var y = yF + panelH
+                                    for (j in 1..nLayers) {
+                                        val c = lerpColor(albumColor(albums[flipped - 1 - j].id), Color.Black, 0.45f)
+                                        val grow = cw * minOf(0.15f + 0.004f * j, 0.34f)
+                                        val edge = Path().apply {
+                                            moveTo(x0 - grow, y); lineTo(x0 + cw + grow, y)
+                                            lineTo(x0 + cw + grow + eh * 0.3f, y + eh); lineTo(x0 - grow - eh * 0.3f, y + eh)
+                                            close()
+                                        }
+                                        drawPath(edge, c)
+                                        drawLine(
+                                            color = Color(0x22FFFFFF),
+                                            start = Offset(x0 - grow, y), end = Offset(x0 + cw + grow, y),
+                                            strokeWidth = 1f,
+                                        )
+                                        y += eh
                                     }
-                                    drawPath(edge, c)
-                                    y += eh
-                                    j++
                                 }
                             }
                             // tocar la tapa = volver al disco anterior
@@ -404,7 +415,7 @@ fun CrateScreen(
                         // ---- Etiquetas pegadas en las paredes del cajón ----
                         Canvas(
                             Modifier
-                                .offset(x = 5.dp, y = yFront - 190.dp)
+                                .offset(x = 5.dp, y = yFront0 - 190.dp)
                                 .size(width = 22.dp, height = 58.dp)
                                 .zIndex(12f)
                         ) {
@@ -428,7 +439,7 @@ fun CrateScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             modifier = Modifier
-                                .offset(x = (-33).dp, y = yFront + 10.dp)
+                                .offset(x = (-33).dp, y = yFront0 + 10.dp)
                                 .zIndex(12f)
                                 .rotate(-90f)
                                 .background(Color(0xDDE6DCC6))
@@ -441,7 +452,7 @@ fun CrateScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             modifier = Modifier
-                                .offset(x = wDp - 57.dp, y = yFront - 30.dp)
+                                .offset(x = wDp - 57.dp, y = yFront0 - 30.dp)
                                 .zIndex(12f)
                                 .rotate(90f)
                                 .background(Color(0xCC8A2B2B))
@@ -486,7 +497,7 @@ fun CrateScreen(
                             )
                             Box(
                                 Modifier
-                                    .offset(x = 0.dp, y = yFront + 70.dp)
+                                    .offset(x = 0.dp, y = yFront0 + 70.dp)
                                     .fillMaxWidth()
                                     .height(50.dp)
                                     .zIndex(13f)

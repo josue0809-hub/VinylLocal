@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +49,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (vm.scanning) " · escaneando…" else "",
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(16.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Mostrar la puerta al iniciar", color = Color.White, fontSize = 16.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = vm.showDoor, onCheckedChange = { vm.setShowDoor(it) })
+        }
         Spacer(Modifier.height(16.dp))
 
         Text("Orden de la colección", color = Color.White, fontSize = 16.sp)
