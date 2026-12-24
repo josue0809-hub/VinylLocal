@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.vinyllocal.app.MainViewModel
 import com.vinyllocal.app.R
 import com.vinyllocal.app.data.Album
@@ -85,7 +86,7 @@ import kotlin.math.sqrt
 
 // Geometría del tocadiscos (proporciones del ancho/alto de la placa metálica)
 private const val PIVOT_X = 0.80f
-private const val PIVOT_Y = 0.17f
+private const val PIVOT_Y = 0.20f
 private const val DISC_X = 0.07f
 private const val DISC_Y = 0.47f
 private const val DISC_R = 0.51f
@@ -397,7 +398,7 @@ fun TurntableScreen(vm: MainViewModel, onOpenDetail: () -> Unit = {}, onBack: ()
                 )
 
                 // Brazo cromado con la textura plateada
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().zIndex(10f)) {
                     val w = size.width
                     val h = size.height
                     drawTonearmImage(armImg, Offset(w * PIVOT_X, h * PIVOT_Y), w * ARM_LEN, dir)
@@ -671,14 +672,19 @@ private fun DrawScope.drawTonearmImage(img: ImageBitmap, p: Offset, len: Float, 
     val x = (p.x - ARM_IMG_PIVOT_X * k).roundToInt()
     val y = (p.y - ARM_IMG_PIVOT_Y * k).roundToInt()
     rotateScope(degrees = dirDeg - ARM_IMG_DIR, pivot = p) {
-        // sombra proyectada sobre la placa
-        drawImage(
-            image = img,
-            dstOffset = IntOffset(x + (8 * k).roundToInt() + 4, y + (14 * k).roundToInt() + 6),
-            dstSize = dst,
-            colorFilter = ColorFilter.tint(Color(0x66000000)),
-            filterQuality = FilterQuality.Medium,
-        )
+        // sombra suave sobre la placa (varias capas desplazadas = efecto desenfocado)
+        val dx = (10f * k + 3f).roundToInt()
+        val dy = (16f * k + 5f).roundToInt()
+        for ((i, alpha) in listOf(0.22f, 0.16f, 0.10f, 0.06f).withIndex()) {
+            val grow = i * 2
+            drawImage(
+                image = img,
+                dstOffset = IntOffset(x + dx + grow, y + dy + grow),
+                dstSize = dst,
+                colorFilter = ColorFilter.tint(Color.Black.copy(alpha = alpha)),
+                filterQuality = FilterQuality.Medium,
+            )
+        }
         drawImage(
             image = img,
             dstOffset = IntOffset(x, y),
@@ -892,7 +898,7 @@ private fun TvTurntable(vm: MainViewModel, album: Album, ps: PlayerState, onBack
                 )
 
                 // Brazo cromado
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().zIndex(10f)) {
                     val w = size.width
                     val h = size.height
                     drawTonearmImage(armImg, Offset(w * 0.824f, h * 0.19f), w * 0.504f, armAnim.value)

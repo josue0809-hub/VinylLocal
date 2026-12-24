@@ -14,9 +14,6 @@ class SettingsStore(context: Context) {
     fun sort(): String = prefs.getString("sort", "artist") ?: "artist"
     fun setSort(value: String) = prefs.edit().putString("sort", value).apply()
 
-    fun showDoor(): Boolean = prefs.getBoolean("door", true)
-    fun setShowDoor(on: Boolean) = prefs.edit().putBoolean("door", on).apply()
-
     fun favorites(): Set<String> = HashSet(prefs.getStringSet("favs", emptySet()) ?: emptySet())
     fun setFavorite(id: String, on: Boolean) {
         val cur = favorites()
