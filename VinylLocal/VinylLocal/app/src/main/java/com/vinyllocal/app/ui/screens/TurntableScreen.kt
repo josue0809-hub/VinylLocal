@@ -93,6 +93,11 @@ private const val DISC_R = 0.51f
 private const val ARM_LEN = 0.65f
 private const val ARM_REST_DIR = 95f
 
+// Tramo del disco que recorre la aguja: empieza en el surco exterior (R_OUT) y baja R_SPAN hacia el centro.
+// R_OUT es algo menor que el borde para que el cabezal no choque con el panel de controles.
+private const val R_OUT = 0.90f
+private const val R_SPAN = 0.47f
+
 /** Reparto del disco entre las pistas: cada banda mide en proporción a su duración. */
 private class RecordMap(private val songs: List<Song>) {
     private val total = songs.sumOf { it.durationMs }.coerceAtLeast(1L).toFloat()
@@ -124,7 +129,7 @@ private class RecordMap(private val songs: List<Song>) {
 
     /** Surcos que separan las pistas (como fracción del radio del disco). */
     fun separators(): List<Float> =
-        if (songs.size in 2..40) (1 until songs.size).map { 0.93f - 0.50f * starts[it] }
+        if (songs.size in 2..40) (1 until songs.size).map { R_OUT - R_SPAN * starts[it] }
         else emptyList()
 }
 
@@ -157,7 +162,7 @@ private fun armDirection(w: Float, h: Float, progress: Float?): Float {
     val cx = w * DISC_X; val cy = h * DISC_Y
     val rv = w * DISC_R
     val len = w * ARM_LEN
-    val r = rv * (0.93f - 0.50f * progress)
+    val r = rv * (R_OUT - R_SPAN * progress)
     val dx = cx - px; val dy = cy - py
     val d = sqrt(dx * dx + dy * dy)
     val alpha = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
@@ -258,7 +263,7 @@ fun TurntableScreen(vm: MainViewModel, onOpenDetail: () -> Unit = {}, onBack: ()
                                 val rv = w * DISC_R
                                 if (r <= rv * 0.97f && r >= rv * 0.40f) {
                                     // aguja sobre el disco: suena la pista de ese surco
-                                    val frac = ((0.93f - r / rv) / 0.50f).coerceIn(0f, 1f)
+                                    val frac = ((R_OUT - r / rv) / R_SPAN).coerceIn(0f, 1f)
                                     val (idx, prog) = recMap.trackAt(frac)
                                     lifted = false
                                     vm.player.seekTo(idx, (prog * album.songs[idx].durationMs).toLong())
@@ -310,7 +315,7 @@ fun TurntableScreen(vm: MainViewModel, onOpenDetail: () -> Unit = {}, onBack: ()
                                 val rv = w * DISC_R
                                 val newPreview =
                                     if (r <= rv * 0.97f && r >= rv * 0.40f) {
-                                        recMap.trackAt(((0.93f - r / rv) / 0.50f).coerceIn(0f, 1f)).first
+                                        recMap.trackAt(((R_OUT - r / rv) / R_SPAN).coerceIn(0f, 1f)).first
                                     } else null
                                 if (newPreview != preview) {
                                     if (newPreview != null) {
@@ -556,7 +561,7 @@ private fun handleTurntableKey(vm: MainViewModel, e: KeyEvent): Boolean {
 /** Igual que armDirection pero con la geometría dada (p = eje del brazo, c = centro del disco). */
 private fun armDirGeo(p: Offset, c: Offset, rv: Float, len: Float, progress: Float?, restDeg: Float): Float {
     if (progress == null) return restDeg
-    val r = rv * (0.93f - 0.50f * progress)
+    val r = rv * (R_OUT - R_SPAN * progress)
     val dx = c.x - p.x
     val dy = c.y - p.y
     val d = sqrt(dx * dx + dy * dy)
