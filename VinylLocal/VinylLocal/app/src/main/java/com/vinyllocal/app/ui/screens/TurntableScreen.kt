@@ -661,11 +661,11 @@ private fun DrawScope.drawTonearm(p: Offset, len: Float, u: Float, dirDeg: Float
     drawCircle(color = Color(0xFF555555), radius = u * 0.02f, center = p)
 }
 
-// Foto real del brazo (tonearm.png, 320x1700): puntos de referencia en píxeles de esa imagen
-private const val ARM_IMG_PIVOT_X = 174f    // centro del botón plateado del eje
-private const val ARM_IMG_PIVOT_Y = 399f
-private const val ARM_IMG_LEN = 1254.7f     // distancia del eje a la punta de la aguja
-private const val ARM_IMG_DIR = 94.39f      // dirección eje -> aguja dentro de la imagen (grados)
+// Foto real del brazo (tonearm.png, 194x1004): puntos de referencia en píxeles de esa imagen
+private const val ARM_IMG_PIVOT_X = 106.4f    // centro del botón plateado del eje
+private const val ARM_IMG_PIVOT_Y = 240.1f
+private const val ARM_IMG_LEN = 742.6f      // distancia del eje a la punta de la aguja
+private const val ARM_IMG_DIR = 93.33f      // dirección eje -> aguja dentro de la imagen (grados)
 
 /**
  * Dibuja la foto del brazo girada alrededor de su eje p, de modo que la aguja quede a

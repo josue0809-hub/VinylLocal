@@ -13,8 +13,8 @@ android {
         applicationId = "com.vinyllocal.app"
         minSdk = 24          // Android 7+ (TV boxes antiguos); las funciones nuevas están protegidas por versión
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.10.4"
+        versionCode = 20
+        versionName = "0.10.5"
     }
 
     buildTypes {
